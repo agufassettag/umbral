@@ -1,0 +1,28 @@
+name: Pruebas de Umbral
+
+on: [push, pull_request, workflow_dispatch]
+
+permissions:
+  contents: read
+
+jobs:
+  pruebas:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      matrix:
+        python: ['3.11', '3.12']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+      - run: python -m pip install -r requirements.txt
+      - name: Ejecutar pruebas de motor, catálogo, CLI e informe
+        run: python -m unittest discover -s tests -v
+      - name: Reproducir la muestra y el informe publicado
+        run: |
+          python data/generate.py
+          python -m umbral demo --output web/caso.html
+          git diff --exit-code -- data/accounts.csv data/events.csv web/caso.html

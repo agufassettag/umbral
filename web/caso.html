@@ -1,0 +1,1064 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Caso reproducible de ingeniería de datos. Umbral evalúa un cambio de SQL por plataforma antes de publicar una métrica de activación.">
+<meta name="theme-color" content="#282939">
+<title>Umbral · El cambio que el total oculta</title>
+<link rel="icon" href="data:,">
+<style>
+:root {
+  color-scheme: light;
+  --ink: #222431;
+  --muted: #585c67;
+  --paper: #f6f5f0;
+  --surface: #fffefa;
+  --line: #dcdcd4;
+  --violet: #594688;
+  --green: #19654f;
+  --red: #973d35;
+  --mono: "IBM Plex Mono",Consolas,monospace;
+  font-family: "Inter","Segoe UI",system-ui,sans-serif;
+  line-height: 1.55;
+  background: var(--paper);
+  color: var(--ink);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body,h1,h2,h3,h4,p,ol,ul {
+  margin: 0;
+}
+
+body {
+  min-width: 280px;
+}
+
+button,input {
+  font: inherit;
+}
+
+a {
+  color: inherit;
+  text-underline-offset: .2em;
+}
+
+[hidden] {
+  display: none!important;
+}
+
+:focus-visible {
+  outline: 3px solid #8d51d8;
+  outline-offset: 3px;
+}
+
+.sr,.skip:not(:focus) {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.skip:focus {
+  position: fixed;
+  z-index: 5;
+  top: 6px;
+  left: 6px;
+  background: white;
+  padding: 10px;
+}
+
+.wrap {
+  width: min(1130px,calc(100% - 80px));
+  margin-inline: auto;
+}
+
+header {
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+}
+
+.bar,nav,.brand,.switch {
+  display: flex;
+  align-items: center;
+}
+
+.bar {
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 65px;
+}
+
+.brand {
+  font-weight: 720;
+  font-size: 1.55rem;
+  letter-spacing: -.065em;
+  text-decoration: none;
+  gap: 9px;
+}
+
+.mark {
+  display: grid;
+  place-items: center;
+  inline-size: 31px;
+  block-size: 31px;
+  background: var(--ink);
+  border-radius: 7px;
+}
+
+.mark::after {
+  content: "";
+  display: block;
+  width: 14px;
+  height: 13px;
+  border: 3px solid #ede190;
+  border-top: 0;
+  transform: skewY(-11deg);
+  box-sizing: border-box;
+}
+
+nav {
+  gap: clamp(12px,2.9vw,38px);
+  font-weight: 590;
+  font-size: .86rem;
+}
+
+nav a,footer a {
+  text-decoration: none;
+}
+
+nav a:hover,footer a:hover {
+  text-decoration: underline;
+}
+
+.hero {
+  background: #282939;
+  color: #f9f7f0;
+}
+
+.hero-grid {
+  display: grid;
+  grid-template-columns: minmax(0,1.5fr) minmax(230px,.85fr);
+  align-items: center;
+  gap: clamp(26px,6vw,88px);
+  padding-block: clamp(34px,5vw,70px);
+}
+
+.eyebrow,.switch-caption,.label,.arch-type {
+  font-family: var(--mono);
+  font-size: .72rem;
+  font-weight: 620;
+  letter-spacing: .045em;
+}
+
+.eyebrow {
+  color: #e8dc8e;
+  margin-bottom: 12px;
+}
+
+h1 {
+  font-size: clamp(2.8rem,4.6vw,4.7rem);
+  font-weight: 575;
+  line-height: 1.04;
+  letter-spacing: -.064em;
+  text-wrap: balance;
+}
+
+.hero-lede {
+  margin-top: 16px;
+  color: #e3e0e7;
+  max-width: 58ch;
+  font-size: clamp(.98rem,1.35vw,1.1rem);
+}
+
+.signal {
+  padding: 3px 0 3px 24px;
+  border-left: 1px solid #676575;
+}
+
+.signal h2 {
+  font-size: 1.02rem;
+  color: #e9de98;
+  font-weight: 610;
+  letter-spacing: -.02em;
+  margin-bottom: 7px;
+}
+
+.signal p {
+  color: #f3f1ea;
+  font-size: .93rem;
+  max-width: 42ch;
+  line-height: 1.65;
+}
+
+.signal code {
+  padding: .08em .28em;
+  border-radius: 3px;
+  background: #40404f;
+  color: white;
+}
+
+code,pre {
+  font-family: var(--mono);
+  font-size: .9em;
+}
+
+.switcher {
+  padding: 24px 0 16px;
+}
+
+fieldset {
+  padding: 0;
+  border: 0;
+  min-width: 0;
+  margin: 0;
+}
+
+.switch-caption {
+  margin-bottom: 8px;
+  color: var(--muted);
+}
+
+.switch {
+  flex-wrap: wrap;
+  gap: 8px 22px;
+}
+
+.choices {
+  display: flex;
+  align-items: stretch;
+  gap: 3px;
+  background: #e8e7e0;
+  padding: 4px;
+  border-radius: 8px;
+}
+
+.choices label {
+  position: relative;
+  cursor: pointer;
+}
+
+.choices span {
+  display: block;
+  padding: 7px 14px;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  font-size: .87rem;
+  font-weight: 625;
+}
+
+.choices input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+}
+
+.choices input:checked+span {
+  background: #fffefa;
+  color: #2d293e;
+  border-color: #c6c4bc;
+  box-shadow: 0 1px 2px #29272b15;
+}
+
+.choices input:focus-visible+span {
+  outline: 3px solid #8d51d8;
+  outline-offset: 1px;
+}
+
+.switch-note,.intro,.history p,.architecture p,.metric>p:last-child {
+  color: var(--muted);
+}
+
+.switch-note {
+  font-size: .83rem;
+}
+
+.scenario {
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  background: var(--surface);
+  padding: clamp(19px,3vw,35px);
+}
+
+.scenario + .scenario {
+  margin-top: 15px;
+}
+
+.scenario[hidden] + .scenario {
+  margin-top: 0;
+}
+
+.decision {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px 38px;
+  padding-bottom: 20px;
+}
+
+.decision .label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: 5px;
+  color: var(--muted);
+}
+
+.decision .label::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.decision.block .label::before {
+  color: var(--red);
+}
+
+.decision.pass .label::before {
+  color: var(--green);
+}
+
+.decision.warning .label::before {
+  color: #996a21;
+}
+
+h2 {
+  font-size: clamp(1.8rem,3vw,2.8rem);
+  line-height: 1.12;
+  letter-spacing: -.055em;
+  font-weight: 630;
+}
+
+.decision-detail {
+  font-size: .87rem;
+  max-width: 43ch;
+  color: var(--muted);
+}
+
+.metrics {
+  display: grid;
+  grid-template-columns: repeat(3,minmax(0,1fr));
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  overflow: hidden;
+  background: #f7f6f1;
+}
+
+.metric {
+  padding: 15px clamp(12px,2vw,24px) 16px;
+  min-width: 0;
+}
+
+.metric + .metric {
+  border-left: 1px solid var(--line);
+}
+
+.metric.segment-focus {
+  background: #eeebf4;
+}
+
+.metric h4 {
+  font-size: .85rem;
+  font-weight: 620;
+}
+
+.number {
+  font-size: clamp(1.85rem,3.7vw,3.15rem);
+  line-height: 1.22;
+  letter-spacing: -.075em;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.metric>p:last-child {
+  font-size: .77rem;
+  margin-top: 2px;
+}
+
+.scenario section {
+  margin-top: 26px;
+}
+
+h3 {
+  font-size: clamp(1.3rem,2.1vw,1.7rem);
+  font-weight: 640;
+  letter-spacing: -.045em;
+  line-height: 1.22;
+}
+
+.intro {
+  font-size: .9rem;
+  margin: 6px 0 14px;
+  max-width: 83ch;
+}
+
+.table-scroll,.dag-scroll {
+  overflow: auto;
+  max-width: 100%;
+  overscroll-behavior-x: contain;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: .88rem;
+  font-variant-numeric: tabular-nums;
+}
+
+th,td {
+  text-align: left;
+  padding: 10px 13px;
+  border-bottom: 1px solid var(--line);
+}
+
+thead th {
+  white-space: nowrap;
+  background: #f2f2eb;
+  color: var(--muted);
+  font-size: .75rem;
+  font-weight: 630;
+}
+
+tbody th {
+  font-weight: 620;
+}
+
+td {
+  white-space: nowrap;
+}
+
+td small,.history small {
+  display: block;
+  color: var(--muted);
+  font-size: .76rem;
+}
+
+.change {
+  font-weight: 630;
+}
+
+.table-note {
+  margin-top: 9px;
+  color: var(--muted);
+  font-size: .78rem;
+}
+
+.state {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-size: .75rem;
+  font-weight: 640;
+}
+
+.state.pass {
+  color: #22503c;
+  background: #e4efe5;
+}
+
+.state.block {
+  color: #862d26;
+  background: #f8e4de;
+}
+
+.state.warning {
+  color: #745315;
+  background: #f6edcf;
+}
+
+.dag-scroll {
+  background: #f5f5ee;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 10px;
+}
+
+.dag {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 310px;
+}
+
+.node rect {
+  stroke-width: 1.4;
+}
+
+.node text {
+  font-family: var(--mono);
+  font-size: 10.2px;
+  fill: #222431;
+  font-weight: 650;
+}
+
+.node .sub {
+  font-family: inherit;
+  font-size: 10px;
+  font-weight: 500;
+  fill: #454957;
+}
+
+.node.source rect {
+  fill: #fffefa;
+  stroke: #b5b8ad;
+}
+
+.node.reused rect {
+  fill: #e0ede2;
+  stroke: #86a38d;
+}
+
+.node.built rect {
+  fill: #e9e4f2;
+  stroke: #a194b3;
+}
+
+details {
+  border-top: 1px solid var(--line);
+  margin-top: 9px;
+  padding-top: 5px;
+}
+
+summary {
+  cursor: pointer;
+  width: fit-content;
+  font-size: .9rem;
+  font-weight: 610;
+  padding: 6px 0;
+}
+
+pre {
+  overflow-x: auto;
+  max-height: 22rem;
+  margin: 6px 0 12px;
+  font-size: .78rem;
+  line-height: 1.6;
+  background: #f1f2eb;
+  color: var(--ink);
+  border-radius: 6px;
+  padding: 14px;
+}
+
+.sql-diff code {
+  font-size: 1em;
+}
+
+.sql-diff .plus {
+  color: #18442d;
+  background: #dceedd;
+}
+
+.sql-diff .minus {
+  color: #762e28;
+  background: #f8dfd8;
+}
+
+.node-list,.checks {
+  list-style: none;
+  padding: 0;
+  font-size: .82rem;
+}
+
+.node-list li,.checks li {
+  padding: 7px 0;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+
+.checks li {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 14px;
+}
+
+.checks p {
+  color: var(--muted);
+}
+
+.nested {
+  margin-left: 12px;
+}
+
+.architecture,.trace {
+  padding-block: 34px 0;
+  scroll-margin-top: 10px;
+}
+
+.architecture h2,.trace h2 {
+  font-size: clamp(1.6rem,2.8vw,2.25rem);
+}
+
+.flow {
+  display: grid;
+  grid-template-columns: repeat(4,minmax(0,1fr));
+  padding: 0;
+  gap: 22px;
+  list-style: none;
+  margin-top: 17px;
+}
+
+.flow li {
+  position: relative;
+  border-top: 2px solid #898596;
+  padding-top: 10px;
+}
+
+.flow li:not(:last-child)::after {
+  content: "→";
+  position: absolute;
+  right: -18px;
+  top: -13px;
+  color: #777382;
+  background: var(--paper);
+  font-size: 1rem;
+}
+
+.arch-type {
+  color: var(--violet);
+  font-size: .68rem;
+}
+
+.flow h3 {
+  font-size: 1.05rem;
+  margin: 4px 0;
+}
+
+.flow p {
+  font-size: .86rem;
+}
+
+.trace {
+  padding-bottom: 36px;
+}
+
+.history {
+  margin-top: 15px;
+  list-style: none;
+  padding: 0;
+}
+
+.history li {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  position: relative;
+  padding: 0 0 16px;
+}
+
+.history li:not(:last-child)::before {
+  content: "";
+  position: absolute;
+  left: 17px;
+  top: 32px;
+  bottom: 0;
+  width: 1px;
+  background: #bcb9c1;
+}
+
+.revision {
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #e6e2ee;
+  min-width: 35px;
+  height: 35px;
+  color: #51456b;
+  font-family: var(--mono);
+  font-size: .8rem;
+  font-weight: 650;
+}
+
+.denied .revision {
+  background: #f3e1dc;
+  color: var(--red);
+}
+
+.history li>div {
+  min-width: 0;
+}
+
+.history strong {
+  font-size: .92rem;
+}
+
+.history p {
+  font-size: .85rem;
+}
+
+.history small {
+  margin-top: 2px;
+  overflow-wrap: anywhere;
+}
+
+footer {
+  background: var(--surface);
+  border-top: 1px solid var(--line);
+  font-size: .81rem;
+  color: var(--muted);
+}
+
+.footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-block: 16px;
+}
+
+@media (max-width:850px) {
+  .wrap {
+    width: calc(100% - 44px);
+  }
+  .hero-grid {
+    gap: 24px;
+    grid-template-columns: 1.4fr 1fr;
+  }
+  .flow {
+    grid-template-columns: repeat(2,minmax(0,1fr));
+  }
+  .flow li:nth-child(2)::after {
+    content: "";
+  }
+}
+
+@media (max-width:650px) {
+  .wrap {
+    width: calc(100% - 28px);
+  }
+  .hero-grid {
+    grid-template-columns: 1fr;
+  }
+  .bar {
+    min-height: 55px;
+  }
+  nav {
+    font-size: .77rem;
+    gap: 10px;
+  }
+  .brand {
+    font-size: 1.3rem;
+    gap: 6px;
+  }
+  .mark {
+    width: 25px;
+    height: 25px;
+  }
+  .hero-grid {
+    padding-block: 28px;
+    gap: 18px;
+  }
+  .signal {
+    padding-left: 14px;
+  }
+  .signal p {
+    max-width: 55ch;
+  }
+  .decision {
+    display: block;
+  }
+  .decision-detail {
+    margin-top: 7px;
+  }
+  .metrics {
+    grid-template-columns: 1fr 1fr;
+  }
+  .metric:last-child {
+    grid-column: 1/-1;
+    border-top: 1px solid var(--line);
+    border-left: 0;
+  }
+  .metric {
+    padding: 11px 13px;
+  }
+  .metric .number {
+    font-size: 1.85rem;
+  }
+  .scenario {
+    padding: 17px 13px;
+  }
+  .switcher {
+    padding-top: 18px;
+  }
+  .flow {
+    gap: 16px;
+  }
+  .table-scroll td,.table-scroll th {
+    padding: 9px;
+  }
+  .flow li:not(:last-child)::after {
+    right: -14px;
+  }
+}
+
+@media (max-width:390px) {
+  nav {
+    gap: 7px;
+    font-size: .74rem;
+  }
+  .brand {
+    font-size: 1.17rem;
+  }
+  .mark {
+    width: 22px;
+    height: 22px;
+  }
+  .number {
+    white-space: nowrap;
+  }
+  .flow {
+    grid-template-columns: 1fr;
+  }
+  .flow li:not(:last-child)::after {
+    content: "";
+  }
+  .switch-note {
+    font-size: .79rem;
+  }
+}
+
+@media print {
+  .switcher,nav,footer a,.skip {
+    display: none;
+  }
+  .scenario[hidden] {
+    display: block!important;
+  }
+  .scenario {
+    break-before: page;
+  }
+  .wrap {
+    width: 100%;
+  }
+  .hero,.metrics {
+    print-color-adjust: exact;
+  }
+  .dag {
+    min-width: 0!important;
+  }
+}
+</style>
+</head>
+<body id="inicio">
+<a class="skip" href="#corridas">Ir a las corridas</a>
+<header><div class="wrap bar">
+  <a class="brand" href="#inicio"><span class="mark" aria-hidden="true"></span>Umbral</a>
+  <nav aria-label="Secciones"><a href="#corridas">Corridas</a><a href="#arquitectura">Arquitectura</a><a href="#historial">Historial</a></nav>
+</div></header>
+<main>
+  <div class="hero"><div class="wrap hero-grid">
+    <div><p class="eyebrow">Ingeniería de datos · Caso de portfolio</p>
+      <h1>El cambio que el total oculta</h1>
+      <p class="hero-lede">Una revisión de SQL busca excluir publicaciones automáticas de la métrica de activación. Umbral compara el resultado por plataforma antes de promover el cambio.</p>
+    </div>
+    <aside class="signal"><h2>Dos nombres para la misma acción</h2>
+      <p>Algunas versiones de Android enviaban <code>report_shared_v1</code> cuando alguien publicaba un informe. La propuesta inicial solo reconoce <code>report_published</code>.</p>
+    </aside>
+  </div></div>
+  <div class="wrap">
+    <div id="corridas" class="switcher">
+      <fieldset><legend class="switch-caption">Comparar con la base publicada</legend>
+        <div class="switch"><div class="choices">
+          <label><input type="radio" id="scenario-broken" name="scenario" value="broken" aria-controls="view-broken" checked><span>Cambio con falla</span></label>
+          <label><input type="radio" id="scenario-fixed" name="scenario" value="fixed" aria-controls="view-fixed"><span>Corrección</span></label>
+        </div><p class="switch-note">Dos corridas guardadas sobre los mismos datos sintéticos.</p></div>
+      </fieldset>
+    </div>
+    <noscript><p>Las dos corridas se muestran a continuación en el orden indicado.</p></noscript>
+    <article class="scenario" id="view-broken" aria-labelledby="title-broken"><div class="decision block"><div><p class="label">Decisión de publicación</p><h2 id="title-broken">Publicación bloqueada</h2></div><p class="decision-detail">La activación en Android varió −30,00 pp. La regla admite hasta 5,00 pp de variación.</p></div><div class="metrics"><div class="metric "><h4>Cambio global</h4><p class="number">−1,54 pp</p><p>520 cuentas elegibles en la base.</p></div><div class="metric segment-focus"><h4>Cambio en Android</h4><p class="number">−30,00 pp</p><p>20 cuentas elegibles en la base.</p></div><div class="metric "><h4>Modelos reutilizados</h4><p class="number">1 de 5</p><p>4 modelos materializados en este plan.</p></div></div><section><h3>El efecto por plataforma</h3><p class="intro">La tasa cuenta las cuentas elegibles que publicaron su primer informe dentro de los siete días del alta. Debajo de cada porcentaje figuran las cuentas activadas sobre las elegibles.</p><div class="table-scroll" tabindex="0" role="region" aria-label="Resultados por plataforma"><table><caption class="sr">Activación en siete días. Cada celda indica la tasa y debajo las cuentas activadas sobre las elegibles.</caption><thead><tr><th scope="col">Plataforma</th><th scope="col">Base</th><th scope="col">Candidata</th><th scope="col">Diferencia</th><th scope="col">Límite</th><th scope="col">Control</th></tr></thead><tbody><tr><th scope="row">Todas las plataformas</th><td>60,00 %<small>312 / 520</small></td><td>58,46 %<small>304 / 520</small></td><td class="change">−1,54 pp</td><td>2,00 pp</td><td><span class="state pass">Dentro del límite</span></td></tr><tr><th scope="row">Android</th><td>60,00 %<small>12 / 20</small></td><td>30,00 %<small>6 / 20</small></td><td class="change">−30,00 pp</td><td>5,00 pp</td><td><span class="state block">Bloquea</span></td></tr><tr><th scope="row">iOS</th><td>60,00 %<small>60 / 100</small></td><td>59,00 %<small>59 / 100</small></td><td class="change">−1,00 pp</td><td>5,00 pp</td><td><span class="state pass">Dentro del límite</span></td></tr><tr><th scope="row">Web</th><td>60,00 %<small>240 / 400</small></td><td>59,75 %<small>239 / 400</small></td><td class="change">−0,25 pp</td><td>5,00 pp</td><td><span class="state pass">Dentro del límite</span></td></tr></tbody></table></div><p class="table-note">pp = puntos porcentuales. La regla por plataforma requiere al menos 20 cuentas elegibles en cada versión.</p></section><section><h3>Qué se volvió a ejecutar</h3><p class="intro">Las flechas van desde la fuente o modelo hacia el SQL que depende de él. Un cambio de huella invalida sus descendientes.</p><div class="dag-scroll" role="region" tabindex="0" aria-label="Grafo desplazable"><svg class="dag" viewBox="0 0 789 159" style="min-width:568px" role="img" aria-label="Grafo de dependencias SQL. La lista de nodos y sus dependencias se detalla debajo."><defs><marker id="arrow-broken" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M 0 0 L 10 5 L 0 10 Z" fill="#7c8581"/></marker></defs><path d="M 169 126.5 C 190.5 126.5, 190.5 126.5, 210 126.5" fill="none" stroke="#7c8581" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#arrow-broken)"/><path d="M 169 46.5 C 190.5 46.5, 190.5 46.5, 210 46.5" fill="none" stroke="#7c8581" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#arrow-broken)"/><path d="M 169 46.5 H 183.33333333333334 V 8 H 401.6666666666667 V 78.33333333333333 H 414" fill="none" stroke="#7c8581" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#arrow-broken)"/><path d="M 373 126.5 C 394.5 126.5, 394.5 94.66666666666666, 414 94.66666666666666" fill="none" stroke="#7c8581" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#arrow-broken)"/><path d="M 577 86.5 C 598.5 86.5, 598.5 46.5, 618 46.5" fill="none" stroke="#7c8581" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#arrow-broken)"/><path d="M 577 86.5 C 598.5 86.5, 598.5 126.5, 618 126.5" fill="none" stroke="#7c8581" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#arrow-broken)"/><g class="node source"><rect x="8" y="22.0" width="161" height="49" rx="6"/><text x="16" y="41.0">accounts</text><text class="sub" x="16" y="58.0">Fuente</text></g><g class="node source"><rect x="8" y="102.0" width="161" height="49" rx="6"/><text x="16" y="121.0">events</text><text class="sub" x="16" y="138.0">Fuente</text></g><g class="node built"><rect x="212" y="102.0" width="161" height="49" rx="6"/><text x="220" y="121.0">activation_signals</text><text class="sub" x="220" y="138.0">Reconstruido</text></g><g class="node reused"><rect x="212" y="22.0" width="161" height="49" rx="6"/><text x="220" y="41.0">signup_volume</text><text class="sub" x="220" y="58.0">Reutilizado</text></g><g class="node built"><rect x="416" y="62.0" width="161" height="49" rx="6"/><text x="424" y="81.0">account_activation</text><text class="sub" x="424" y="98.0">Reconstruido</text></g><g class="node built"><rect x="620" y="22.0" width="161" height="49" rx="6"/><text x="628" y="41.0">activation_by_segment</text><text class="sub" x="628" y="58.0">Reconstruido</text></g><g class="node built"><rect x="620" y="102.0" width="161" height="49" rx="6"/><text x="628" y="121.0">activation_global</text><text class="sub" x="628" y="138.0">Reconstruido</text></g></svg></div><details><summary>Ver dependencias en texto</summary><ul class="node-list"><li><code>accounts</code> · Fuente</li><li><code>events</code> · Fuente</li><li><code>activation_signals</code> · Reconstruido · depende de events · SQL modificado</li><li><code>signup_volume</code> · Reutilizado · depende de accounts · Sin cambios</li><li><code>account_activation</code> · Reconstruido · depende de accounts, activation_signals · Dependencia modificada</li><li><code>activation_by_segment</code> · Reconstruido · depende de account_activation · Dependencia modificada</li><li><code>activation_global</code> · Reconstruido · depende de account_activation · Dependencia modificada</li></ul></details></section><section><h3>Inspeccionar la corrida</h3><details><summary>Comparar SQL base y candidato · <code>activation_signals</code></summary><pre class="sql-diff"><code><span class="">--- activo/activation_signals.sql</span>
+<span class="">+++ candidato/activation_signals.sql</span>
+<span class="">@@ -1,5 +1,4 @@</span>
+<span class="">--- Una publicación lógica puede tener varias entregas por reintentos del SDK.</span>
+<span class="">--- El alias report_shared_v1 corresponde a la misma acción en Android histórico.</span>
+<span class="plus">+-- La propuesta agrega el filtro de actores humanos al modelo de publicaciones.</span>
+<span class=""> WITH deduplicated AS (</span>
+<span class="">     SELECT</span>
+<span class="">         event_id,</span>
+<span class="">@@ -13,4 +12,5 @@</span>
+<span class=""> SELECT event_id, account_id, event_at</span>
+<span class=""> FROM deduplicated</span>
+<span class=""> WHERE delivery_number = 1</span>
+<span class="minus">-  AND event_name IN (&#x27;report_published&#x27;, &#x27;report_shared_v1&#x27;)</span>
+<span class="plus">+  AND event_name = &#x27;report_published&#x27;</span>
+<span class="plus">+  AND actor_type = &#x27;human&#x27;</span></code></pre></details><details><summary>Cambios de filas por modelo</summary><div class="table-scroll" tabindex="0"><table><thead><tr><th scope="col">Modelo</th><th scope="col">Altas</th><th scope="col">Bajas</th><th scope="col">Modificadas</th></tr></thead><tbody><tr><th scope="row"><code>accounts</code></th><td>0</td><td>0</td><td>0</td></tr><tr><th scope="row"><code>events</code></th><td>0</td><td>0</td><td>0</td></tr><tr><th scope="row"><code>activation_signals</code></th><td>0</td><td>10</td><td>0</td></tr><tr><th scope="row"><code>account_activation</code></th><td>0</td><td>0</td><td>8</td></tr><tr><th scope="row"><code>activation_by_segment</code></th><td>0</td><td>0</td><td>3</td></tr><tr><th scope="row"><code>activation_global</code></th><td>0</td><td>0</td><td>1</td></tr><tr><th scope="row"><code>signup_volume</code></th><td>0</td><td>0</td><td>0</td></tr></tbody></table></div><details class="nested"><summary>Ejemplo de fila de <code>activation_signals</code></summary><pre>{
+  &quot;after&quot;: null,
+  &quot;before&quot;: {
+    &quot;account_id&quot;: &quot;acc-android-001&quot;,
+    &quot;event_at&quot;: &quot;2026-02-06 14:00:00+00&quot;,
+    &quot;event_id&quot;: &quot;evt-android-001-publish&quot;
+  },
+  &quot;change&quot;: &quot;removed&quot;,
+  &quot;key&quot;: {
+    &quot;event_id&quot;: &quot;evt-android-001-publish&quot;
+  }
+}</pre></details><details class="nested"><summary>Ejemplo de fila de <code>account_activation</code></summary><pre>{
+  &quot;after&quot;: {
+    &quot;account_id&quot;: &quot;acc-android-001&quot;,
+    &quot;is_activated&quot;: false,
+    &quot;is_eligible&quot;: true,
+    &quot;platform&quot;: &quot;android&quot;,
+    &quot;signup_at&quot;: &quot;2026-02-05 23:00:00+00&quot;
+  },
+  &quot;before&quot;: {
+    &quot;account_id&quot;: &quot;acc-android-001&quot;,
+    &quot;is_activated&quot;: true,
+    &quot;is_eligible&quot;: true,
+    &quot;platform&quot;: &quot;android&quot;,
+    &quot;signup_at&quot;: &quot;2026-02-05 23:00:00+00&quot;
+  },
+  &quot;change&quot;: &quot;modified&quot;,
+  &quot;key&quot;: {
+    &quot;account_id&quot;: &quot;acc-android-001&quot;
+  }
+}</pre></details><details class="nested"><summary>Ejemplo de fila de <code>activation_by_segment</code></summary><pre>{
+  &quot;after&quot;: {
+    &quot;activated&quot;: 6,
+    &quot;activation_rate&quot;: 0.3,
+    &quot;eligible&quot;: 20,
+    &quot;platform&quot;: &quot;android&quot;
+  },
+  &quot;before&quot;: {
+    &quot;activated&quot;: 12,
+    &quot;activation_rate&quot;: 0.6,
+    &quot;eligible&quot;: 20,
+    &quot;platform&quot;: &quot;android&quot;
+  },
+  &quot;change&quot;: &quot;modified&quot;,
+  &quot;key&quot;: {
+    &quot;platform&quot;: &quot;android&quot;
+  }
+}</pre></details><details class="nested"><summary>Ejemplo de fila de <code>activation_global</code></summary><pre>{
+  &quot;after&quot;: {
+    &quot;activated&quot;: 304,
+    &quot;activation_rate&quot;: 0.5846153846153846,
+    &quot;eligible&quot;: 520,
+    &quot;metric&quot;: &quot;activation&quot;
+  },
+  &quot;before&quot;: {
+    &quot;activated&quot;: 312,
+    &quot;activation_rate&quot;: 0.6,
+    &quot;eligible&quot;: 520,
+    &quot;metric&quot;: &quot;activation&quot;
+  },
+  &quot;change&quot;: &quot;modified&quot;,
+  &quot;key&quot;: {
+    &quot;metric&quot;: &quot;activation&quot;
+  }
+}</pre></details></details><details><summary>Todos los controles del plan</summary><ul class="checks"><li><div><code>primary_key</code><p>Clave de propuesta: 0 vacías y 0 repeticiones.</p></div><span class="state pass">Dentro del límite</span></li><li><div><code>primary_key</code><p>Clave de propuesta: 0 vacías y 0 repeticiones.</p></div><span class="state pass">Dentro del límite</span></li><li><div><code>primary_key</code><p>Clave de propuesta: 0 vacías y 0 repeticiones.</p></div><span class="state pass">Dentro del límite</span></li><li><div><code>primary_key</code><p>Clave de referencia: 0 vacías y 0 repeticiones.</p></div><span class="state pass">Dentro del límite</span></li><li><div><code>primary_key</code><p>Clave de propuesta: 0 vacías y 0 repeticiones.</p></div><span class="state pass">Dentro del límite</span></li><li><div><code>primary_key</code><p>Clave de referencia: 0 vacías y 0 repeticiones.</p></div><span class="state pass">Dentro del límite</span></li><li><div><code>primary_key</code><p>Clave de propuesta: 0 vacías y 0 repeticiones.</p></div><span class="state pass">Dentro del límite</span></li><li><div><code>primary_key</code><p>Clave de referencia: 0 vacías y 0 repeticiones.</p></div><span class="state pass">Dentro del límite</span></li><li><div><code>primary_key</code><p>Clave de propuesta: 0 vacías y 0 repeticiones.</p></div><span class="state pass">Dentro del límite</span></li><li><div><code>primary_key</code><p>Clave de referencia: 0 vacías y 0 repeticiones.</p></div><span class="state pass">Dentro del límite</span></li><li><div><code>primary_key</code><p>Clave de propuesta: 0 vacías y 0 repeticiones.</p></div><span class="state pass">Dentro del límite</span></li><li><div><code>required_values</code><p>Todas las columnas obligatorias deben tener valor y los textos deben contener caracteres.</p></div><span class="state pass">Dentro del límite</span></li><li><div><code>required_values</code><p>Todas las columnas obligatorias deben tener valor y los textos deben contener caracteres.</p></div><span class="state pass">Dentro del límite</span></li><li><div><code>required_values</code><p>Todas las columnas obligatorias deben tener valor y los textos deben contener caracteres.</p></div><span class="state pass">Dentro del límite</span></li><li><div><code>required_values</code><p>Todas las columnas obligatorias deben tener valor y los textos deben contener caracteres.</p></div><span class="state pass">Dentro del límite</span></li><li><div><code>eligibility</code><p>Ambas banderas son booleanas. Una cuenta activada debe ser elegible.</p></div><span class="state pass">Dentro del límite</span></li><li><div><code>required_values</code><p>Todas las columnas obligatorias deben tener valor y los textos deben contener caracteres.</p></div><span class="state pass">Dentro del límite</span></li><li><div><code>rate_contract</code><p>Conteos enteros válidos y tasa igual a activadas/elegibles. Sin elegibles la tasa es nula.</p></div><span class="state pass">Dentro del límite</span></li><li><div><code>required_values</code><p>Todas las columnas obligatorias deben tener valor y los textos deben contener caracteres.</p></div><span class="state pass">Dentro del límite</span></li><li><div><code>rate_contract</code><p>Conteos enteros válidos y tasa igual a activadas/elegibles. Sin elegibles la tasa es nula.</p></div><span class="state pass">Dentro del límite</span></li><li><div><code>global_row</code><p>La tabla global debe contener una sola fila para activation.</p></div><span class="state pass">Dentro del límite</span></li><li><div><code>required_values</code><p>Todas las columnas obligatorias deben tener valor y los textos deben contener caracteres.</p></div><span class="state pass">Dentro del límite</span></li><li><div><code>signups</code><p>El volumen de altas debe ser un entero no negativo.</p></div><span class="state pass">Dentro del límite</span></li><li><div><code>event_origin</code><p>Cada señal debe corresponder a un evento con la misma cuenta y fecha.</p></div><span class="state pass">Dentro del límite</span></li><li><div><code>account_fk</code><p>Las cuentas referenciadas deben existir en la fuente.</p></div><span class="state pass">Dentro del límite</span></li><li><div><code>account_fk</code><p>Las cuentas referenciadas deben existir en la fuente.</p></div><span class="state pass">Dentro del límite</span></li><li><div><code>account_fk</code><p>Las cuentas referenciadas deben existir en la fuente.</p></div><span class="state pass">Dentro del límite</span></li><li><div><code>accounts_complete</code><p>Cada cuenta conserva su plataforma y fecha de alta en el modelo.</p></div><span class="state pass">Dentro del límite</span></li><li><div><code>signup_totals</code><p>Las altas por plataforma deben reproducir el volumen de cuentas.</p></div><span class="state pass">Dentro del límite</span></li><li><div><code>rollup</code><p>Los conteos publicados deben coincidir con las cuentas individuales.</p></div><span class="state pass">Dentro del límite</span></li><li><div><code>rollup</code><p>Los conteos publicados deben coincidir con las cuentas individuales.</p></div><span class="state pass">Dentro del límite</span></li></ul></details></section></article>
+    <article class="scenario" id="view-fixed" aria-labelledby="title-fixed"><div class="decision pass"><div><p class="label">Decisión de publicación</p><h2 id="title-fixed">Apta para publicar</h2></div><p class="decision-detail">Los controles de esta corrida permiten promover el snapshot candidato.</p></div><div class="metrics"><div class="metric "><h4>Cambio global</h4><p class="number">−0,38 pp</p><p>520 cuentas elegibles en la base.</p></div><div class="metric segment-focus"><h4>Cambio en Android</h4><p class="number">0,00 pp</p><p>20 cuentas elegibles en la base.</p></div><div class="metric "><h4>Modelos reutilizados</h4><p class="number">1 de 5</p><p>4 modelos materializados en este plan.</p></div></div><section><h3>El efecto por plataforma</h3><p class="intro">La tasa cuenta las cuentas elegibles que publicaron su primer informe dentro de los siete días del alta. Debajo de cada porcentaje figuran las cuentas activadas sobre las elegibles.</p><div class="table-scroll" tabindex="0" role="region" aria-label="Resultados por plataforma"><table><caption class="sr">Activación en siete días. Cada celda indica la tasa y debajo las cuentas activadas sobre las elegibles.</caption><thead><tr><th scope="col">Plataforma</th><th scope="col">Base</th><th scope="col">Candidata</th><th scope="col">Diferencia</th><th scope="col">Límite</th><th scope="col">Control</th></tr></thead><tbody><tr><th scope="row">Todas las plataformas</th><td>60,00 %<small>312 / 520</small></td><td>59,62 %<small>310 / 520</small></td><td class="change">−0,38 pp</td><td>2,00 pp</td><td><span class="state pass">Dentro del límite</span></td></tr><tr><th scope="row">Android</th><td>60,00 %<small>12 / 20</small></td><td>60,00 %<small>12 / 20</small></td><td class="change">0,00 pp</td><td>5,00 pp</td><td><span class="state pass">Dentro del límite</span></td></tr><tr><th scope="row">iOS</th><td>60,00 %<small>60 / 100</small></td><td>59,00 %<small>59 / 100</small></td><td class="change">−1,00 pp</td><td>5,00 pp</td><td><span class="state pass">Dentro del límite</span></td></tr><tr><th scope="row">Web</th><td>60,00 %<small>240 / 400</small></td><td>59,75 %<small>239 / 400</small></td><td class="change">−0,25 pp</td><td>5,00 pp</td><td><span class="state pass">Dentro del límite</span></td></tr></tbody></table></div><p class="table-note">pp = puntos porcentuales. La regla por plataforma requiere al menos 20 cuentas elegibles en cada versión.</p></section><section><h3>Qué se volvió a ejecutar</h3><p class="intro">Las flechas van desde la fuente o modelo hacia el SQL que depende de él. Un cambio de huella invalida sus descendientes.</p><div class="dag-scroll" role="region" tabindex="0" aria-label="Grafo desplazable"><svg class="dag" viewBox="0 0 789 159" style="min-width:568px" role="img" aria-label="Grafo de dependencias SQL. La lista de nodos y sus dependencias se detalla debajo."><defs><marker id="arrow-fixed" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M 0 0 L 10 5 L 0 10 Z" fill="#7c8581"/></marker></defs><path d="M 169 126.5 C 190.5 126.5, 190.5 126.5, 210 126.5" fill="none" stroke="#7c8581" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#arrow-fixed)"/><path d="M 169 46.5 C 190.5 46.5, 190.5 46.5, 210 46.5" fill="none" stroke="#7c8581" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#arrow-fixed)"/><path d="M 169 46.5 H 183.33333333333334 V 8 H 401.6666666666667 V 78.33333333333333 H 414" fill="none" stroke="#7c8581" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#arrow-fixed)"/><path d="M 373 126.5 C 394.5 126.5, 394.5 94.66666666666666, 414 94.66666666666666" fill="none" stroke="#7c8581" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#arrow-fixed)"/><path d="M 577 86.5 C 598.5 86.5, 598.5 46.5, 618 46.5" fill="none" stroke="#7c8581" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#arrow-fixed)"/><path d="M 577 86.5 C 598.5 86.5, 598.5 126.5, 618 126.5" fill="none" stroke="#7c8581" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#arrow-fixed)"/><g class="node source"><rect x="8" y="22.0" width="161" height="49" rx="6"/><text x="16" y="41.0">accounts</text><text class="sub" x="16" y="58.0">Fuente</text></g><g class="node source"><rect x="8" y="102.0" width="161" height="49" rx="6"/><text x="16" y="121.0">events</text><text class="sub" x="16" y="138.0">Fuente</text></g><g class="node built"><rect x="212" y="102.0" width="161" height="49" rx="6"/><text x="220" y="121.0">activation_signals</text><text class="sub" x="220" y="138.0">Reconstruido</text></g><g class="node reused"><rect x="212" y="22.0" width="161" height="49" rx="6"/><text x="220" y="41.0">signup_volume</text><text class="sub" x="220" y="58.0">Reutilizado</text></g><g class="node built"><rect x="416" y="62.0" width="161" height="49" rx="6"/><text x="424" y="81.0">account_activation</text><text class="sub" x="424" y="98.0">Reconstruido</text></g><g class="node built"><rect x="620" y="22.0" width="161" height="49" rx="6"/><text x="628" y="41.0">activation_by_segment</text><text class="sub" x="628" y="58.0">Reconstruido</text></g><g class="node built"><rect x="620" y="102.0" width="161" height="49" rx="6"/><text x="628" y="121.0">activation_global</text><text class="sub" x="628" y="138.0">Reconstruido</text></g></svg></div><details><summary>Ver dependencias en texto</summary><ul class="node-list"><li><code>accounts</code> · Fuente</li><li><code>events</code> · Fuente</li><li><code>activation_signals</code> · Reconstruido · depende de events · SQL modificado</li><li><code>signup_volume</code> · Reutilizado · depende de accounts · Sin cambios</li><li><code>account_activation</code> · Reconstruido · depende de accounts, activation_signals · Dependencia modificada</li><li><code>activation_by_segment</code> · Reconstruido · depende de account_activation · Dependencia modificada</li><li><code>activation_global</code> · Reconstruido · depende de account_activation · Dependencia modificada</li></ul></details></section><section><h3>Inspeccionar la corrida</h3><details><summary>Comparar SQL base y candidato · <code>activation_signals</code></summary><pre class="sql-diff"><code><span class="">--- activo/activation_signals.sql</span>
+<span class="">+++ candidato/activation_signals.sql</span>
+<span class="">@@ -1,5 +1,4 @@</span>
+<span class="">--- Una publicación lógica puede tener varias entregas por reintentos del SDK.</span>
+<span class="">--- El alias report_shared_v1 corresponde a la misma acción en Android histórico.</span>
+<span class="plus">+-- Reconoce ambos nombres de publicación y excluye actores automáticos.</span>
+<span class=""> WITH deduplicated AS (</span>
+<span class="">     SELECT</span>
+<span class="">         event_id,</span>
+<span class="">@@ -14,3 +13,4 @@</span>
+<span class=""> FROM deduplicated</span>
+<span class=""> WHERE delivery_number = 1</span>
+<span class="">   AND event_name IN (&#x27;report_published&#x27;, &#x27;report_shared_v1&#x27;)</span>
+<span class="plus">+  AND actor_type = &#x27;human&#x27;</span></code></pre></details><details><summary>Cambios de filas por modelo</summary><div class="table-scroll" tabindex="0"><table><thead><tr><th scope="col">Modelo</th><th scope="col">Altas</th><th scope="col">Bajas</th><th scope="col">Modificadas</th></tr></thead><tbody><tr><th scope="row"><code>accounts</code></th><td>0</td><td>0</td><td>0</td></tr><tr><th scope="row"><code>events</code></th><td>0</td><td>0</td><td>0</td></tr><tr><th scope="row"><code>activation_signals</code></th><td>0</td><td>2</td><td>0</td></tr><tr><th scope="row"><code>account_activation</code></th><td>0</td><td>0</td><td>2</td></tr><tr><th scope="row"><code>activation_by_segment</code></th><td>0</td><td>0</td><td>2</td></tr><tr><th scope="row"><code>activation_global</code></th><td>0</td><td>0</td><td>1</td></tr><tr><th scope="row"><code>signup_volume</code></th><td>0</td><td>0</td><td>0</td></tr></tbody></table></div><details class="nested"><summary>Ejemplo de fila de <code>activation_signals</code></summary><pre>{
+  &quot;after&quot;: null,
+  &quot;before&quot;: {
+    &quot;account_id&quot;: &quot;acc-ios-003&quot;,
+    &quot;event_at&quot;: &quot;2026-01-28 14:00:00+00&quot;,
+    &quot;event_id&quot;: &quot;evt-ios-003-publish&quot;
+  },
+  &quot;change&quot;: &quot;removed&quot;,
+  &quot;key&quot;: {
+    &quot;event_id&quot;: &quot;evt-ios-003-publish&quot;
+  }
+}</pre></details><details class="nested"><summary>Ejemplo de fila de <code>account_activation</code></summary><pre>{
+  &quot;after&quot;: {
+    &quot;account_id&quot;: &quot;acc-ios-003&quot;,
+    &quot;is_activated&quot;: false,
+    &quot;is_eligible&quot;: true,
+    &quot;platform&quot;: &quot;ios&quot;,
+    &quot;signup_at&quot;: &quot;2026-01-26 21:00:00+00&quot;
+  },
+  &quot;before&quot;: {
+    &quot;account_id&quot;: &quot;acc-ios-003&quot;,
+    &quot;is_activated&quot;: true,
+    &quot;is_eligible&quot;: true,
+    &quot;platform&quot;: &quot;ios&quot;,
+    &quot;signup_at&quot;: &quot;2026-01-26 21:00:00+00&quot;
+  },
+  &quot;change&quot;: &quot;modified&quot;,
+  &quot;key&quot;: {
+    &quot;account_id&quot;: &quot;acc-ios-003&quot;
+  }
+}</pre></details><details class="nested"><summary>Ejemplo de fila de <code>activation_by_segment</code></summary><pre>{
+  &quot;after&quot;: {
+    &quot;activated&quot;: 59,
+    &quot;activation_rate&quot;: 0.59,
+    &quot;eligible&quot;: 100,
+    &quot;platform&quot;: &quot;ios&quot;
+  },
+  &quot;before&quot;: {
+    &quot;activated&quot;: 60,
+    &quot;activation_rate&quot;: 0.6,
+    &quot;eligible&quot;: 100,
+    &quot;platform&quot;: &quot;ios&quot;
+  },
+  &quot;change&quot;: &quot;modified&quot;,
+  &quot;key&quot;: {
+    &quot;platform&quot;: &quot;ios&quot;
+  }
+}</pre></details><details class="nested"><summary>Ejemplo de fila de <code>activation_global</code></summary><pre>{
+  &quot;after&quot;: {
+    &quot;activated&quot;: 310,
+    &quot;activation_rate&quot;: 0.5961538461538461,
+    &quot;eligible&quot;: 520,
+    &quot;metric&quot;: &quot;activation&quot;
+  },
+  &quot;before&quot;: {
+    &quot;activated&quot;: 312,
+    &quot;activation_rate&quot;: 0.6,
+    &quot;eligible&quot;: 520,
+    &quot;metric&quot;: &quot;activation&quot;
+  },
+  &quot;change&quot;: &quot;modified&quot;,
+  &quot;key&quot;: {
+    &quot;metric&quot;: &quot;activation&quot;
+  }
+}</pre></details></details><details><summary>Todos los controles del plan</summary><ul class="checks"><li><div><code>primary_key</code><p>Clave de propuesta: 0 vacías y 0 repeticiones.</p></div><span class="state pass">Dentro del límite</span></li><li><div><code>primary_key</code><p>Clave de propuesta: 0 vacías y 0 repeticiones.</p></div><span class="state pass">Dentro del límite</span></li><li><div><code>primary_key</code><p>Clave de propuesta: 0 vacías y 0 repeticiones.</p></div><span class="state pass">Dentro del límite</span></li><li><div><code>primary_key</code><p>Clave de referencia: 0 vacías y 0 repeticiones.</p></div><span class="state pass">Dentro del límite</span></li><li><div><code>primary_key</code><p>Clave de propuesta: 0 vacías y 0 repeticiones.</p></div><span class="state pass">Dentro del límite</span></li><li><div><code>primary_key</code><p>Clave de referencia: 0 vacías y 0 repeticiones.</p></div><span class="state pass">Dentro del límite</span></li><li><div><code>primary_key</code><p>Clave de propuesta: 0 vacías y 0 repeticiones.</p></div><span class="state pass">Dentro del límite</span></li><li><div><code>primary_key</code><p>Clave de referencia: 0 vacías y 0 repeticiones.</p></div><span class="state pass">Dentro del límite</span></li><li><div><code>primary_key</code><p>Clave de propuesta: 0 vacías y 0 repeticiones.</p></div><span class="state pass">Dentro del límite</span></li><li><div><code>primary_key</code><p>Clave de referencia: 0 vacías y 0 repeticiones.</p></div><span class="state pass">Dentro del límite</span></li><li><div><code>primary_key</code><p>Clave de propuesta: 0 vacías y 0 repeticiones.</p></div><span class="state pass">Dentro del límite</span></li><li><div><code>required_values</code><p>Todas las columnas obligatorias deben tener valor y los textos deben contener caracteres.</p></div><span class="state pass">Dentro del límite</span></li><li><div><code>required_values</code><p>Todas las columnas obligatorias deben tener valor y los textos deben contener caracteres.</p></div><span class="state pass">Dentro del límite</span></li><li><div><code>required_values</code><p>Todas las columnas obligatorias deben tener valor y los textos deben contener caracteres.</p></div><span class="state pass">Dentro del límite</span></li><li><div><code>required_values</code><p>Todas las columnas obligatorias deben tener valor y los textos deben contener caracteres.</p></div><span class="state pass">Dentro del límite</span></li><li><div><code>eligibility</code><p>Ambas banderas son booleanas. Una cuenta activada debe ser elegible.</p></div><span class="state pass">Dentro del límite</span></li><li><div><code>required_values</code><p>Todas las columnas obligatorias deben tener valor y los textos deben contener caracteres.</p></div><span class="state pass">Dentro del límite</span></li><li><div><code>rate_contract</code><p>Conteos enteros válidos y tasa igual a activadas/elegibles. Sin elegibles la tasa es nula.</p></div><span class="state pass">Dentro del límite</span></li><li><div><code>required_values</code><p>Todas las columnas obligatorias deben tener valor y los textos deben contener caracteres.</p></div><span class="state pass">Dentro del límite</span></li><li><div><code>rate_contract</code><p>Conteos enteros válidos y tasa igual a activadas/elegibles. Sin elegibles la tasa es nula.</p></div><span class="state pass">Dentro del límite</span></li><li><div><code>global_row</code><p>La tabla global debe contener una sola fila para activation.</p></div><span class="state pass">Dentro del límite</span></li><li><div><code>required_values</code><p>Todas las columnas obligatorias deben tener valor y los textos deben contener caracteres.</p></div><span class="state pass">Dentro del límite</span></li><li><div><code>signups</code><p>El volumen de altas debe ser un entero no negativo.</p></div><span class="state pass">Dentro del límite</span></li><li><div><code>event_origin</code><p>Cada señal debe corresponder a un evento con la misma cuenta y fecha.</p></div><span class="state pass">Dentro del límite</span></li><li><div><code>account_fk</code><p>Las cuentas referenciadas deben existir en la fuente.</p></div><span class="state pass">Dentro del límite</span></li><li><div><code>account_fk</code><p>Las cuentas referenciadas deben existir en la fuente.</p></div><span class="state pass">Dentro del límite</span></li><li><div><code>account_fk</code><p>Las cuentas referenciadas deben existir en la fuente.</p></div><span class="state pass">Dentro del límite</span></li><li><div><code>accounts_complete</code><p>Cada cuenta conserva su plataforma y fecha de alta en el modelo.</p></div><span class="state pass">Dentro del límite</span></li><li><div><code>signup_totals</code><p>Las altas por plataforma deben reproducir el volumen de cuentas.</p></div><span class="state pass">Dentro del límite</span></li><li><div><code>rollup</code><p>Los conteos publicados deben coincidir con las cuentas individuales.</p></div><span class="state pass">Dentro del límite</span></li><li><div><code>rollup</code><p>Los conteos publicados deben coincidir con las cuentas individuales.</p></div><span class="state pass">Dentro del límite</span></li></ul></details></section></article>
+    <p id="change-status" class="sr" role="status"></p>
+    <section class="architecture" id="arquitectura"><h2>Arquitectura del motor</h2>
+      <ol class="flow" aria-label="Flujo desde los archivos SQL hasta el catálogo de publicación">
+        <li><span class="arch-type">Python + SQL</span><h3>Compilar el grafo</h3><p>El motor resuelve las referencias entre archivos SQL y ordena las dependencias antes de construir los modelos.</p></li>
+        <li><span class="arch-type">DuckDB</span><h3>Construir el snapshot</h3><p>Las huellas de las fuentes, el SQL y sus dependencias identifican qué tablas físicas se pueden reutilizar.</p></li>
+        <li><span class="arch-type">Comparación y reglas</span><h3>Evaluar el impacto</h3><p>El motor compara filas por clave, calcula tasas por plataforma y guarda las pruebas junto con el plan.</p></li>
+        <li><span class="arch-type">Catálogo transaccional</span><h3>Promover o revertir</h3><p>La promoción comprueba la revisión de base y los controles. El rollback registra otra revisión que apunta al snapshot anterior.</p></li>
+      </ol>
+    </section>
+    <section class="trace" id="historial"><h2>Historial de publicación</h2>
+      <p class="intro">Secuencia registrada durante la demostración, incluido el ensayo de reversión.</p>
+      <ol class="history"><li><span class="revision">r1</span><div><strong>Publicación de la base</strong><p>Esta versión queda disponible para comparar las dos propuestas.</p><small>Snapshot <code>plan_20eb2e67f5fb043f8a7adc21</code></small></div></li><li class="denied"><span class="revision" aria-label="Rechazo">×</span><div><strong>Propuesta bloqueada</strong><p>El intento de promoción dejó activa la revisión r1.</p><small>Plan <code>plan_9091a885113a2a1df0c296ec</code></small></div></li><li><span class="revision">r2</span><div><strong>Publicación de la corrección</strong><p>La candidata superó los controles y pasó a ser la versión activa.</p><small>Snapshot <code>plan_71184275814aafcc43b87b7c</code></small></div></li><li><span class="revision">r3</span><div><strong>Reversión al snapshot anterior</strong><p>El catálogo registra una revisión nueva para restaurar la versión anterior.</p><small>Snapshot <code>plan_20eb2e67f5fb043f8a7adc21</code></small></div></li></ol>
+    </section>
+  </div>
+</main>
+<footer><div class="wrap footer"><span>Umbral · Datos sintéticos reproducibles</span><a href="#inicio">Volver arriba ↑</a></div></footer>
+<script type="application/json" id="incident-data">{"source":"Datos sintéticos reproducibles","scenarios":{"broken":{"plan_id":"plan_9091a885113a2a1df0c296ec","snapshot_id":"plan_9091a885113a2a1df0c296ec","base_revision":1,"base_snapshot":"plan_20eb2e67f5fb043f8a7adc21","manifest":{"account_activation":"um_6c655afdf27b2a17dac8ce2eb527edbbd5a241221d69d3f4ef00fde6c0eb3cec","accounts":"um_290d882796e70c00623605a082db4cfb9525af96c30713233a442cceea9cdadc","activation_by_segment":"um_4aa860c237b15b6d77ff5c05bb2d9b2502a9d07a6673a5cfb360a40488a8eacd","activation_global":"um_4b68ca0577307c7ef8c1ff51889acc085f6d75b189fc9acecb79b7a0b8c74eb3","activation_signals":"um_98f427fc81d9542976acb55f0a24d147cdcf5d115c6bb6997fcce6d29a9b0042","events":"um_9f85f6810ffcac627743048598d4dc37d4d76425c808605321e2492b1e05157b","signup_volume":"um_61b78c72cc600a3c97c9745193f7567af5713ac892437fdcf6dededc41a785f8"},"report":{"blocked":true,"checks":[{"detail":"Clave de propuesta: 0 vacías y 0 repeticiones.","id":"primary_key","level":"pass","scope":"accounts","value":0},{"detail":"Clave de propuesta: 0 vacías y 0 repeticiones.","id":"primary_key","level":"pass","scope":"events","value":0},{"detail":"Clave de propuesta: 0 vacías y 0 repeticiones.","id":"primary_key","level":"pass","scope":"activation_signals","value":0},{"detail":"Clave de referencia: 0 vacías y 0 repeticiones.","id":"primary_key","level":"pass","scope":"activation_signals","value":0},{"detail":"Clave de propuesta: 0 vacías y 0 repeticiones.","id":"primary_key","level":"pass","scope":"account_activation","value":0},{"detail":"Clave de referencia: 0 vacías y 0 repeticiones.","id":"primary_key","level":"pass","scope":"account_activation","value":0},{"detail":"Clave de propuesta: 0 vacías y 0 repeticiones.","id":"primary_key","level":"pass","scope":"activation_by_segment","value":0},{"detail":"Clave de referencia: 0 vacías y 0 repeticiones.","id":"primary_key","level":"pass","scope":"activation_by_segment","value":0},{"detail":"Clave de propuesta: 0 vacías y 0 repeticiones.","id":"primary_key","level":"pass","scope":"activation_global","value":0},{"detail":"Clave de referencia: 0 vacías y 0 repeticiones.","id":"primary_key","level":"pass","scope":"activation_global","value":0},{"detail":"Clave de propuesta: 0 vacías y 0 repeticiones.","id":"primary_key","level":"pass","scope":"signup_volume","value":0},{"detail":"Todas las columnas obligatorias deben tener valor y los textos deben contener caracteres.","id":"required_values","level":"pass","scope":"accounts","value":0},{"detail":"Todas las columnas obligatorias deben tener valor y los textos deben contener caracteres.","id":"required_values","level":"pass","scope":"events","value":0},{"detail":"Todas las columnas obligatorias deben tener valor y los textos deben contener caracteres.","id":"required_values","level":"pass","scope":"activation_signals","value":0},{"detail":"Todas las columnas obligatorias deben tener valor y los textos deben contener caracteres.","id":"required_values","level":"pass","scope":"account_activation","value":0},{"detail":"Ambas banderas son booleanas. Una cuenta activada debe ser elegible.","id":"eligibility","level":"pass","scope":"account_activation","value":0},{"detail":"Todas las columnas obligatorias deben tener valor y los textos deben contener caracteres.","id":"required_values","level":"pass","scope":"activation_by_segment","value":0},{"detail":"Conteos enteros válidos y tasa igual a activadas/elegibles. Sin elegibles la tasa es nula.","id":"rate_contract","level":"pass","scope":"activation_by_segment","value":0},{"detail":"Todas las columnas obligatorias deben tener valor y los textos deben contener caracteres.","id":"required_values","level":"pass","scope":"activation_global","value":0},{"detail":"Conteos enteros válidos y tasa igual a activadas/elegibles. Sin elegibles la tasa es nula.","id":"rate_contract","level":"pass","scope":"activation_global","value":0},{"detail":"La tabla global debe contener una sola fila para activation.","id":"global_row","level":"pass","scope":"activation_global","value":0},{"detail":"Todas las columnas obligatorias deben tener valor y los textos deben contener caracteres.","id":"required_values","level":"pass","scope":"signup_volume","value":0},{"detail":"El volumen de altas debe ser un entero no negativo.","id":"signups","level":"pass","scope":"signup_volume","value":0},{"detail":"Cada señal debe corresponder a un evento con la misma cuenta y fecha.","id":"event_origin","level":"pass","scope":"activation_signals","value":0},{"detail":"Las cuentas referenciadas deben existir en la fuente.","id":"account_fk","level":"pass","scope":"events","value":0},{"detail":"Las cuentas referenciadas deben existir en la fuente.","id":"account_fk","level":"pass","scope":"activation_signals","value":0},{"detail":"Las cuentas referenciadas deben existir en la fuente.","id":"account_fk","level":"pass","scope":"account_activation","value":0},{"detail":"Cada cuenta conserva su plataforma y fecha de alta en el modelo.","id":"accounts_complete","level":"pass","scope":"account_activation","value":0},{"detail":"Las altas por plataforma deben reproducir el volumen de cuentas.","id":"signup_totals","level":"pass","scope":"signup_volume","value":0},{"detail":"Los conteos publicados deben coincidir con las cuentas individuales.","id":"rollup","level":"pass","scope":"activation_global","value":0},{"detail":"Los conteos publicados deben coincidir con las cuentas individuales.","id":"rollup","level":"pass","scope":"activation_by_segment","value":0}],"engine":{"built":["activation_signals","account_activation","activation_by_segment","activation_global"],"fingerprints":{"account_activation":"6c655afdf27b2a17dac8ce2eb527edbbd5a241221d69d3f4ef00fde6c0eb3cec","accounts":"290d882796e70c00623605a082db4cfb9525af96c30713233a442cceea9cdadc","activation_by_segment":"4aa860c237b15b6d77ff5c05bb2d9b2502a9d07a6673a5cfb360a40488a8eacd","activation_global":"4b68ca0577307c7ef8c1ff51889acc085f6d75b189fc9acecb79b7a0b8c74eb3","activation_signals":"98f427fc81d9542976acb55f0a24d147cdcf5d115c6bb6997fcce6d29a9b0042","events":"9f85f6810ffcac627743048598d4dc37d4d76425c808605321e2492b1e05157b","signup_volume":"61b78c72cc600a3c97c9745193f7567af5713ac892437fdcf6dededc41a785f8"},"models":{"account_activation":{"change":"downstream","fingerprint":"6c655afdf27b2a17dac8ce2eb527edbbd5a241221d69d3f4ef00fde6c0eb3cec","materialization":"built","parents":["accounts","activation_signals"],"sql":"-- Cohorte madura al cierre congelado. El instante exacto del día 7 ya queda fuera.\nWITH cohorts AS (\n    SELECT\n        account_id,\n        platform,\n        signup_at,\n        signup_at + INTERVAL '7 days' AS window_end,\n        signup_at + INTERVAL '7 days' \u003c= TIMESTAMPTZ '2026-03-01 00:00:00+00' AS is_eligible\n    FROM {{ ref('accounts') }}\n)\nSELECT\n    c.account_id,\n    c.platform,\n    c.signup_at,\n    c.is_eligible,\n    c.is_eligible AND COUNT(s.event_id) \u003e 0 AS is_activated\nFROM cohorts AS c\nLEFT JOIN {{ ref('activation_signals') }} AS s\n    ON s.account_id = c.account_id\n    AND s.event_at \u003e= c.signup_at\n    AND s.event_at \u003c c.window_end\nGROUP BY c.account_id, c.platform, c.signup_at, c.is_eligible\n","sql_diff":"","sql_hash":"269d873361ecd2616b5fd6324a782c91fa1571a354011f81161a43c5c7c186a0"},"activation_by_segment":{"change":"downstream","fingerprint":"4aa860c237b15b6d77ff5c05bb2d9b2502a9d07a6673a5cfb360a40488a8eacd","materialization":"built","parents":["account_activation"],"sql":"SELECT\n    platform,\n    COUNT(*) FILTER (WHERE is_eligible) AS eligible,\n    COUNT(*) FILTER (WHERE is_activated) AS activated,\n    activated::DOUBLE / NULLIF(eligible, 0) AS activation_rate\nFROM {{ ref('account_activation') }}\nGROUP BY platform\n","sql_diff":"","sql_hash":"a5a45e3c8f5a9205e8b6e367e94829816be4ce4f700ab9ab5d04715cbdb3c01c"},"activation_global":{"change":"downstream","fingerprint":"4b68ca0577307c7ef8c1ff51889acc085f6d75b189fc9acecb79b7a0b8c74eb3","materialization":"built","parents":["account_activation"],"sql":"SELECT\n    'activation' AS metric,\n    COUNT(*) FILTER (WHERE is_eligible) AS eligible,\n    COUNT(*) FILTER (WHERE is_activated) AS activated,\n    activated::DOUBLE / NULLIF(eligible, 0) AS activation_rate\nFROM {{ ref('account_activation') }}\n","sql_diff":"","sql_hash":"3fda1112299f015f11fa7fee127ce8096cd117c700728a178ce8b3416bbabbd8"},"activation_signals":{"change":"direct","fingerprint":"98f427fc81d9542976acb55f0a24d147cdcf5d115c6bb6997fcce6d29a9b0042","materialization":"built","parents":["events"],"sql":"-- La propuesta agrega el filtro de actores humanos al modelo de publicaciones.\nWITH deduplicated AS (\n    SELECT\n        event_id,\n        account_id,\n        event_at,\n        event_name,\n        actor_type,\n        ROW_NUMBER() OVER (PARTITION BY event_id ORDER BY delivery_id) AS delivery_number\n    FROM {{ ref('events') }}\n)\nSELECT event_id, account_id, event_at\nFROM deduplicated\nWHERE delivery_number = 1\n  AND event_name = 'report_published'\n  AND actor_type = 'human'\n","sql_diff":"--- activo/activation_signals.sql\n+++ candidato/activation_signals.sql\n@@ -1,5 +1,4 @@\n--- Una publicación lógica puede tener varias entregas por reintentos del SDK.\n--- El alias report_shared_v1 corresponde a la misma acción en Android histórico.\n+-- La propuesta agrega el filtro de actores humanos al modelo de publicaciones.\n WITH deduplicated AS (\n     SELECT\n         event_id,\n@@ -13,4 +12,5 @@\n SELECT event_id, account_id, event_at\n FROM deduplicated\n WHERE delivery_number = 1\n-  AND event_name IN ('report_published', 'report_shared_v1')\n+  AND event_name = 'report_published'\n+  AND actor_type = 'human'","sql_hash":"9696b75a80fc79284f0567776c0e0ef7691fbcd501bf05e1f0b2af267a9c8396"},"signup_volume":{"change":"unchanged","fingerprint":"61b78c72cc600a3c97c9745193f7567af5713ac892437fdcf6dededc41a785f8","materialization":"reused","parents":["accounts"],"sql":"-- Rama independiente de la definición de activación. Incluye las altas recientes.\nSELECT platform, COUNT(*) AS signups\nFROM {{ ref('accounts') }}\nGROUP BY platform\n","sql_diff":"","sql_hash":"2b44a1aa6a4cb5c88de54ea54b0155ef4f48fdb92bd30b96a7ca362750050d06"}},"order":["activation_signals","signup_volume","account_activation","activation_by_segment","activation_global"],"plan_format":"umbral-plan-v2","policy_hash":"7ca70c2624fb7ce4c0ee8c77901c62b5819779c954d79edbdd82a77ddd498d30","reused":["signup_volume"],"scenario":"broken","sources":{"accounts":{"change":"unchanged","content_sha256":"4ef39d93fd876c8570709303098b4b52b71913d9f7edc7489b8da4021d8ad81c","fingerprint":"290d882796e70c00623605a082db4cfb9525af96c30713233a442cceea9cdadc","materialization":"reused"},"events":{"change":"unchanged","content_sha256":"4743b756538e058c65ebb4005c4590756d597219fd9f3d141855dbc73c08404a","fingerprint":"9f85f6810ffcac627743048598d4dc37d4d76425c808605321e2492b1e05157b","materialization":"reused"}}},"models":[{"added":0,"comparable":true,"key":["account_id"],"model":"accounts","modified":0,"removed":0,"sampled":[]},{"added":0,"comparable":true,"key":["delivery_id"],"model":"events","modified":0,"removed":0,"sampled":[]},{"added":0,"comparable":true,"key":["event_id"],"model":"activation_signals","modified":0,"removed":10,"sampled":[{"after":null,"before":{"account_id":"acc-android-001","event_at":"2026-02-06 14:00:00+00","event_id":"evt-android-001-publish"},"change":"removed","key":{"event_id":"evt-android-001-publish"}},{"after":null,"before":{"account_id":"acc-android-001","event_at":"2026-02-11 23:00:00+00","event_id":"evt-android-001-repeat"},"change":"removed","key":{"event_id":"evt-android-001-repeat"}},{"after":null,"before":{"account_id":"acc-android-002","event_at":"2026-01-31 02:00:00+00","event_id":"evt-android-002-publish"},"change":"removed","key":{"event_id":"evt-android-002-publish"}},{"after":null,"before":{"account_id":"acc-android-003","event_at":"2026-01-24 14:00:00+00","event_id":"evt-android-003-publish"},"change":"removed","key":{"event_id":"evt-android-003-publish"}},{"after":null,"before":{"account_id":"acc-android-006","event_at":"2026-02-22 02:00:00+00","event_id":"evt-android-006-publish"},"change":"removed","key":{"event_id":"evt-android-006-publish"}}]},{"added":0,"comparable":true,"key":["account_id"],"model":"account_activation","modified":8,"removed":0,"sampled":[{"after":{"account_id":"acc-android-001","is_activated":false,"is_eligible":true,"platform":"android","signup_at":"2026-02-05 23:00:00+00"},"before":{"account_id":"acc-android-001","is_activated":true,"is_eligible":true,"platform":"android","signup_at":"2026-02-05 23:00:00+00"},"change":"modified","key":{"account_id":"acc-android-001"}},{"after":{"account_id":"acc-android-002","is_activated":false,"is_eligible":true,"platform":"android","signup_at":"2026-01-29 22:00:00+00"},"before":{"account_id":"acc-android-002","is_activated":true,"is_eligible":true,"platform":"android","signup_at":"2026-01-29 22:00:00+00"},"change":"modified","key":{"account_id":"acc-android-002"}},{"after":{"account_id":"acc-android-003","is_activated":false,"is_eligible":true,"platform":"android","signup_at":"2026-01-22 21:00:00+00"},"before":{"account_id":"acc-android-003","is_activated":true,"is_eligible":true,"platform":"android","signup_at":"2026-01-22 21:00:00+00"},"change":"modified","key":{"account_id":"acc-android-003"}},{"after":{"account_id":"acc-android-006","is_activated":false,"is_eligible":true,"platform":"android","signup_at":"2026-02-18 18:00:00+00"},"before":{"account_id":"acc-android-006","is_activated":true,"is_eligible":true,"platform":"android","signup_at":"2026-02-18 18:00:00+00"},"change":"modified","key":{"account_id":"acc-android-006"}},{"after":{"account_id":"acc-android-007","is_activated":false,"is_eligible":true,"platform":"android","signup_at":"2026-02-11 17:00:00+00"},"before":{"account_id":"acc-android-007","is_activated":true,"is_eligible":true,"platform":"android","signup_at":"2026-02-11 17:00:00+00"},"change":"modified","key":{"account_id":"acc-android-007"}}]},{"added":0,"comparable":true,"key":["platform"],"model":"activation_by_segment","modified":3,"removed":0,"sampled":[{"after":{"activated":6,"activation_rate":0.3,"eligible":20,"platform":"android"},"before":{"activated":12,"activation_rate":0.6,"eligible":20,"platform":"android"},"change":"modified","key":{"platform":"android"}},{"after":{"activated":59,"activation_rate":0.59,"eligible":100,"platform":"ios"},"before":{"activated":60,"activation_rate":0.6,"eligible":100,"platform":"ios"},"change":"modified","key":{"platform":"ios"}},{"after":{"activated":239,"activation_rate":0.5975,"eligible":400,"platform":"web"},"before":{"activated":240,"activation_rate":0.6,"eligible":400,"platform":"web"},"change":"modified","key":{"platform":"web"}}]},{"added":0,"comparable":true,"key":["metric"],"model":"activation_global","modified":1,"removed":0,"sampled":[{"after":{"activated":304,"activation_rate":0.5846153846153846,"eligible":520,"metric":"activation"},"before":{"activated":312,"activation_rate":0.6,"eligible":520,"metric":"activation"},"change":"modified","key":{"metric":"activation"}}]},{"added":0,"comparable":true,"key":["platform"],"model":"signup_volume","modified":0,"removed":0,"sampled":[]}],"policy":{"global_pp":2,"min_segment_eligible":20,"sample_limit":5,"segment_pp":5},"segments":[{"after_activated":304,"after_eligible":520,"after_rate":0.5846153846153846,"before_activated":312,"before_eligible":520,"before_rate":0.6,"delta_pp":-1.538462,"group":"global","level":"pass","reason":"within_threshold","scope":"global","threshold_pp":2},{"after_activated":6,"after_eligible":20,"after_rate":0.3,"before_activated":12,"before_eligible":20,"before_rate":0.6,"delta_pp":-30.0,"group":"android","level":"block","reason":"drift","scope":"segment","threshold_pp":5},{"after_activated":59,"after_eligible":100,"after_rate":0.59,"before_activated":60,"before_eligible":100,"before_rate":0.6,"delta_pp":-1.0,"group":"ios","level":"pass","reason":"within_threshold","scope":"segment","threshold_pp":5},{"after_activated":239,"after_eligible":400,"after_rate":0.5975,"before_activated":240,"before_eligible":400,"before_rate":0.6,"delta_pp":-0.25,"group":"web","level":"pass","reason":"within_threshold","scope":"segment","threshold_pp":5}],"verdict":"blocked"},"blocked":true},"fixed":{"plan_id":"plan_71184275814aafcc43b87b7c","snapshot_id":"plan_71184275814aafcc43b87b7c","base_revision":1,"base_snapshot":"plan_20eb2e67f5fb043f8a7adc21","manifest":{"account_activation":"um_b14f591e37a5c89fa9ac7da60904e50f0b44eccb02bbcae22cf7e64f8fe8146e","accounts":"um_290d882796e70c00623605a082db4cfb9525af96c30713233a442cceea9cdadc","activation_by_segment":"um_25658785f013ebc9124df41f6b195ccc506690324613c45295cb79b1b8ad780c","activation_global":"um_9fd1edd8a030e81d5841621c911c4ce731036e8f8e5c96f4e24b42258216420e","activation_signals":"um_be3bff7785c724c35f97cdfb2b4fad1dd06ed176cb42abae785664decd1ef36d","events":"um_9f85f6810ffcac627743048598d4dc37d4d76425c808605321e2492b1e05157b","signup_volume":"um_61b78c72cc600a3c97c9745193f7567af5713ac892437fdcf6dededc41a785f8"},"report":{"blocked":false,"checks":[{"detail":"Clave de propuesta: 0 vacías y 0 repeticiones.","id":"primary_key","level":"pass","scope":"accounts","value":0},{"detail":"Clave de propuesta: 0 vacías y 0 repeticiones.","id":"primary_key","level":"pass","scope":"events","value":0},{"detail":"Clave de propuesta: 0 vacías y 0 repeticiones.","id":"primary_key","level":"pass","scope":"activation_signals","value":0},{"detail":"Clave de referencia: 0 vacías y 0 repeticiones.","id":"primary_key","level":"pass","scope":"activation_signals","value":0},{"detail":"Clave de propuesta: 0 vacías y 0 repeticiones.","id":"primary_key","level":"pass","scope":"account_activation","value":0},{"detail":"Clave de referencia: 0 vacías y 0 repeticiones.","id":"primary_key","level":"pass","scope":"account_activation","value":0},{"detail":"Clave de propuesta: 0 vacías y 0 repeticiones.","id":"primary_key","level":"pass","scope":"activation_by_segment","value":0},{"detail":"Clave de referencia: 0 vacías y 0 repeticiones.","id":"primary_key","level":"pass","scope":"activation_by_segment","value":0},{"detail":"Clave de propuesta: 0 vacías y 0 repeticiones.","id":"primary_key","level":"pass","scope":"activation_global","value":0},{"detail":"Clave de referencia: 0 vacías y 0 repeticiones.","id":"primary_key","level":"pass","scope":"activation_global","value":0},{"detail":"Clave de propuesta: 0 vacías y 0 repeticiones.","id":"primary_key","level":"pass","scope":"signup_volume","value":0},{"detail":"Todas las columnas obligatorias deben tener valor y los textos deben contener caracteres.","id":"required_values","level":"pass","scope":"accounts","value":0},{"detail":"Todas las columnas obligatorias deben tener valor y los textos deben contener caracteres.","id":"required_values","level":"pass","scope":"events","value":0},{"detail":"Todas las columnas obligatorias deben tener valor y los textos deben contener caracteres.","id":"required_values","level":"pass","scope":"activation_signals","value":0},{"detail":"Todas las columnas obligatorias deben tener valor y los textos deben contener caracteres.","id":"required_values","level":"pass","scope":"account_activation","value":0},{"detail":"Ambas banderas son booleanas. Una cuenta activada debe ser elegible.","id":"eligibility","level":"pass","scope":"account_activation","value":0},{"detail":"Todas las columnas obligatorias deben tener valor y los textos deben contener caracteres.","id":"required_values","level":"pass","scope":"activation_by_segment","value":0},{"detail":"Conteos enteros válidos y tasa igual a activadas/elegibles. Sin elegibles la tasa es nula.","id":"rate_contract","level":"pass","scope":"activation_by_segment","value":0},{"detail":"Todas las columnas obligatorias deben tener valor y los textos deben contener caracteres.","id":"required_values","level":"pass","scope":"activation_global","value":0},{"detail":"Conteos enteros válidos y tasa igual a activadas/elegibles. Sin elegibles la tasa es nula.","id":"rate_contract","level":"pass","scope":"activation_global","value":0},{"detail":"La tabla global debe contener una sola fila para activation.","id":"global_row","level":"pass","scope":"activation_global","value":0},{"detail":"Todas las columnas obligatorias deben tener valor y los textos deben contener caracteres.","id":"required_values","level":"pass","scope":"signup_volume","value":0},{"detail":"El volumen de altas debe ser un entero no negativo.","id":"signups","level":"pass","scope":"signup_volume","value":0},{"detail":"Cada señal debe corresponder a un evento con la misma cuenta y fecha.","id":"event_origin","level":"pass","scope":"activation_signals","value":0},{"detail":"Las cuentas referenciadas deben existir en la fuente.","id":"account_fk","level":"pass","scope":"events","value":0},{"detail":"Las cuentas referenciadas deben existir en la fuente.","id":"account_fk","level":"pass","scope":"activation_signals","value":0},{"detail":"Las cuentas referenciadas deben existir en la fuente.","id":"account_fk","level":"pass","scope":"account_activation","value":0},{"detail":"Cada cuenta conserva su plataforma y fecha de alta en el modelo.","id":"accounts_complete","level":"pass","scope":"account_activation","value":0},{"detail":"Las altas por plataforma deben reproducir el volumen de cuentas.","id":"signup_totals","level":"pass","scope":"signup_volume","value":0},{"detail":"Los conteos publicados deben coincidir con las cuentas individuales.","id":"rollup","level":"pass","scope":"activation_global","value":0},{"detail":"Los conteos publicados deben coincidir con las cuentas individuales.","id":"rollup","level":"pass","scope":"activation_by_segment","value":0}],"engine":{"built":["activation_signals","account_activation","activation_by_segment","activation_global"],"fingerprints":{"account_activation":"b14f591e37a5c89fa9ac7da60904e50f0b44eccb02bbcae22cf7e64f8fe8146e","accounts":"290d882796e70c00623605a082db4cfb9525af96c30713233a442cceea9cdadc","activation_by_segment":"25658785f013ebc9124df41f6b195ccc506690324613c45295cb79b1b8ad780c","activation_global":"9fd1edd8a030e81d5841621c911c4ce731036e8f8e5c96f4e24b42258216420e","activation_signals":"be3bff7785c724c35f97cdfb2b4fad1dd06ed176cb42abae785664decd1ef36d","events":"9f85f6810ffcac627743048598d4dc37d4d76425c808605321e2492b1e05157b","signup_volume":"61b78c72cc600a3c97c9745193f7567af5713ac892437fdcf6dededc41a785f8"},"models":{"account_activation":{"change":"downstream","fingerprint":"b14f591e37a5c89fa9ac7da60904e50f0b44eccb02bbcae22cf7e64f8fe8146e","materialization":"built","parents":["accounts","activation_signals"],"sql":"-- Cohorte madura al cierre congelado. El instante exacto del día 7 ya queda fuera.\nWITH cohorts AS (\n    SELECT\n        account_id,\n        platform,\n        signup_at,\n        signup_at + INTERVAL '7 days' AS window_end,\n        signup_at + INTERVAL '7 days' \u003c= TIMESTAMPTZ '2026-03-01 00:00:00+00' AS is_eligible\n    FROM {{ ref('accounts') }}\n)\nSELECT\n    c.account_id,\n    c.platform,\n    c.signup_at,\n    c.is_eligible,\n    c.is_eligible AND COUNT(s.event_id) \u003e 0 AS is_activated\nFROM cohorts AS c\nLEFT JOIN {{ ref('activation_signals') }} AS s\n    ON s.account_id = c.account_id\n    AND s.event_at \u003e= c.signup_at\n    AND s.event_at \u003c c.window_end\nGROUP BY c.account_id, c.platform, c.signup_at, c.is_eligible\n","sql_diff":"","sql_hash":"269d873361ecd2616b5fd6324a782c91fa1571a354011f81161a43c5c7c186a0"},"activation_by_segment":{"change":"downstream","fingerprint":"25658785f013ebc9124df41f6b195ccc506690324613c45295cb79b1b8ad780c","materialization":"built","parents":["account_activation"],"sql":"SELECT\n    platform,\n    COUNT(*) FILTER (WHERE is_eligible) AS eligible,\n    COUNT(*) FILTER (WHERE is_activated) AS activated,\n    activated::DOUBLE / NULLIF(eligible, 0) AS activation_rate\nFROM {{ ref('account_activation') }}\nGROUP BY platform\n","sql_diff":"","sql_hash":"a5a45e3c8f5a9205e8b6e367e94829816be4ce4f700ab9ab5d04715cbdb3c01c"},"activation_global":{"change":"downstream","fingerprint":"9fd1edd8a030e81d5841621c911c4ce731036e8f8e5c96f4e24b42258216420e","materialization":"built","parents":["account_activation"],"sql":"SELECT\n    'activation' AS metric,\n    COUNT(*) FILTER (WHERE is_eligible) AS eligible,\n    COUNT(*) FILTER (WHERE is_activated) AS activated,\n    activated::DOUBLE / NULLIF(eligible, 0) AS activation_rate\nFROM {{ ref('account_activation') }}\n","sql_diff":"","sql_hash":"3fda1112299f015f11fa7fee127ce8096cd117c700728a178ce8b3416bbabbd8"},"activation_signals":{"change":"direct","fingerprint":"be3bff7785c724c35f97cdfb2b4fad1dd06ed176cb42abae785664decd1ef36d","materialization":"built","parents":["events"],"sql":"-- Reconoce ambos nombres de publicación y excluye actores automáticos.\nWITH deduplicated AS (\n    SELECT\n        event_id,\n        account_id,\n        event_at,\n        event_name,\n        actor_type,\n        ROW_NUMBER() OVER (PARTITION BY event_id ORDER BY delivery_id) AS delivery_number\n    FROM {{ ref('events') }}\n)\nSELECT event_id, account_id, event_at\nFROM deduplicated\nWHERE delivery_number = 1\n  AND event_name IN ('report_published', 'report_shared_v1')\n  AND actor_type = 'human'\n","sql_diff":"--- activo/activation_signals.sql\n+++ candidato/activation_signals.sql\n@@ -1,5 +1,4 @@\n--- Una publicación lógica puede tener varias entregas por reintentos del SDK.\n--- El alias report_shared_v1 corresponde a la misma acción en Android histórico.\n+-- Reconoce ambos nombres de publicación y excluye actores automáticos.\n WITH deduplicated AS (\n     SELECT\n         event_id,\n@@ -14,3 +13,4 @@\n FROM deduplicated\n WHERE delivery_number = 1\n   AND event_name IN ('report_published', 'report_shared_v1')\n+  AND actor_type = 'human'","sql_hash":"1e470acd2cbf85d12518709d05ffbf549d022a5a31ff1239e42d71264634bb2b"},"signup_volume":{"change":"unchanged","fingerprint":"61b78c72cc600a3c97c9745193f7567af5713ac892437fdcf6dededc41a785f8","materialization":"reused","parents":["accounts"],"sql":"-- Rama independiente de la definición de activación. Incluye las altas recientes.\nSELECT platform, COUNT(*) AS signups\nFROM {{ ref('accounts') }}\nGROUP BY platform\n","sql_diff":"","sql_hash":"2b44a1aa6a4cb5c88de54ea54b0155ef4f48fdb92bd30b96a7ca362750050d06"}},"order":["activation_signals","signup_volume","account_activation","activation_by_segment","activation_global"],"plan_format":"umbral-plan-v2","policy_hash":"7ca70c2624fb7ce4c0ee8c77901c62b5819779c954d79edbdd82a77ddd498d30","reused":["signup_volume"],"scenario":"fixed","sources":{"accounts":{"change":"unchanged","content_sha256":"4ef39d93fd876c8570709303098b4b52b71913d9f7edc7489b8da4021d8ad81c","fingerprint":"290d882796e70c00623605a082db4cfb9525af96c30713233a442cceea9cdadc","materialization":"reused"},"events":{"change":"unchanged","content_sha256":"4743b756538e058c65ebb4005c4590756d597219fd9f3d141855dbc73c08404a","fingerprint":"9f85f6810ffcac627743048598d4dc37d4d76425c808605321e2492b1e05157b","materialization":"reused"}}},"models":[{"added":0,"comparable":true,"key":["account_id"],"model":"accounts","modified":0,"removed":0,"sampled":[]},{"added":0,"comparable":true,"key":["delivery_id"],"model":"events","modified":0,"removed":0,"sampled":[]},{"added":0,"comparable":true,"key":["event_id"],"model":"activation_signals","modified":0,"removed":2,"sampled":[{"after":null,"before":{"account_id":"acc-ios-003","event_at":"2026-01-28 14:00:00+00","event_id":"evt-ios-003-publish"},"change":"removed","key":{"event_id":"evt-ios-003-publish"}},{"after":null,"before":{"account_id":"acc-web-003","event_at":"2026-01-28 14:00:00+00","event_id":"evt-web-003-publish"},"change":"removed","key":{"event_id":"evt-web-003-publish"}}]},{"added":0,"comparable":true,"key":["account_id"],"model":"account_activation","modified":2,"removed":0,"sampled":[{"after":{"account_id":"acc-ios-003","is_activated":false,"is_eligible":true,"platform":"ios","signup_at":"2026-01-26 21:00:00+00"},"before":{"account_id":"acc-ios-003","is_activated":true,"is_eligible":true,"platform":"ios","signup_at":"2026-01-26 21:00:00+00"},"change":"modified","key":{"account_id":"acc-ios-003"}},{"after":{"account_id":"acc-web-003","is_activated":false,"is_eligible":true,"platform":"web","signup_at":"2026-01-26 21:00:00+00"},"before":{"account_id":"acc-web-003","is_activated":true,"is_eligible":true,"platform":"web","signup_at":"2026-01-26 21:00:00+00"},"change":"modified","key":{"account_id":"acc-web-003"}}]},{"added":0,"comparable":true,"key":["platform"],"model":"activation_by_segment","modified":2,"removed":0,"sampled":[{"after":{"activated":59,"activation_rate":0.59,"eligible":100,"platform":"ios"},"before":{"activated":60,"activation_rate":0.6,"eligible":100,"platform":"ios"},"change":"modified","key":{"platform":"ios"}},{"after":{"activated":239,"activation_rate":0.5975,"eligible":400,"platform":"web"},"before":{"activated":240,"activation_rate":0.6,"eligible":400,"platform":"web"},"change":"modified","key":{"platform":"web"}}]},{"added":0,"comparable":true,"key":["metric"],"model":"activation_global","modified":1,"removed":0,"sampled":[{"after":{"activated":310,"activation_rate":0.5961538461538461,"eligible":520,"metric":"activation"},"before":{"activated":312,"activation_rate":0.6,"eligible":520,"metric":"activation"},"change":"modified","key":{"metric":"activation"}}]},{"added":0,"comparable":true,"key":["platform"],"model":"signup_volume","modified":0,"removed":0,"sampled":[]}],"policy":{"global_pp":2,"min_segment_eligible":20,"sample_limit":5,"segment_pp":5},"segments":[{"after_activated":310,"after_eligible":520,"after_rate":0.5961538461538461,"before_activated":312,"before_eligible":520,"before_rate":0.6,"delta_pp":-0.384615,"group":"global","level":"pass","reason":"within_threshold","scope":"global","threshold_pp":2},{"after_activated":12,"after_eligible":20,"after_rate":0.6,"before_activated":12,"before_eligible":20,"before_rate":0.6,"delta_pp":0.0,"group":"android","level":"pass","reason":"within_threshold","scope":"segment","threshold_pp":5},{"after_activated":59,"after_eligible":100,"after_rate":0.59,"before_activated":60,"before_eligible":100,"before_rate":0.6,"delta_pp":-1.0,"group":"ios","level":"pass","reason":"within_threshold","scope":"segment","threshold_pp":5},{"after_activated":239,"after_eligible":400,"after_rate":0.5975,"before_activated":240,"before_eligible":400,"before_rate":0.6,"delta_pp":-0.25,"group":"web","level":"pass","reason":"within_threshold","scope":"segment","threshold_pp":5}],"verdict":"passed"},"blocked":false}},"blocked_attempt":{"plan_id":"plan_9091a885113a2a1df0c296ec","base_revision":1,"active_revision_after":1,"reason":"Los controles de calidad bloquearon la promoción."},"history":[{"revision":1,"snapshot_id":"plan_20eb2e67f5fb043f8a7adc21","previous_snapshot":null,"action":"promote","request_id":"plan_20eb2e67f5fb043f8a7adc21","plan_id":"plan_20eb2e67f5fb043f8a7adc21"},{"revision":2,"snapshot_id":"plan_71184275814aafcc43b87b7c","previous_snapshot":"plan_20eb2e67f5fb043f8a7adc21","action":"promote","request_id":"plan_71184275814aafcc43b87b7c","plan_id":"plan_71184275814aafcc43b87b7c"},{"revision":3,"snapshot_id":"plan_20eb2e67f5fb043f8a7adc21","previous_snapshot":"plan_71184275814aafcc43b87b7c","action":"rollback","request_id":"ensayo-reversion","plan_id":"plan_20eb2e67f5fb043f8a7adc21"}]}</script>
+<script>
+(() => {
+  const choices = Array.from(document.querySelectorAll('input[name="scenario"]'));
+  function select(choice, announce) {
+    for (const input of choices) document.getElementById('view-' + input.value).hidden = input !== choice;
+    if (announce) document.getElementById('change-status').textContent =
+      'Corrida seleccionada. ' + document.getElementById('title-' + choice.value).textContent + '.';
+  }
+  for (const input of choices) input.addEventListener('change', () => select(input, true));
+  select(choices.find(input => input.checked), false);
+})();
+</script>
+</body>
+</html>

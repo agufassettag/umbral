@@ -1,0 +1,908 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Caso reproducible de ingeniería de datos. Umbral evalúa un cambio de SQL por plataforma antes de publicar una métrica de activación.">
+<meta name="theme-color" content="#282939">
+<title>Umbral · El cambio que el total oculta</title>
+<link rel="icon" href="data:,">
+<style>
+:root {
+  color-scheme: light;
+  --ink: #222431;
+  --muted: #585c67;
+  --paper: #f6f5f0;
+  --surface: #fffefa;
+  --line: #dcdcd4;
+  --violet: #594688;
+  --green: #19654f;
+  --red: #973d35;
+  --mono: "IBM Plex Mono",Consolas,monospace;
+  font-family: "Inter","Segoe UI",system-ui,sans-serif;
+  line-height: 1.55;
+  background: var(--paper);
+  color: var(--ink);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body,h1,h2,h3,h4,p,ol,ul {
+  margin: 0;
+}
+
+body {
+  min-width: 280px;
+}
+
+button,input {
+  font: inherit;
+}
+
+a {
+  color: inherit;
+  text-underline-offset: .2em;
+}
+
+[hidden] {
+  display: none!important;
+}
+
+:focus-visible {
+  outline: 3px solid #8d51d8;
+  outline-offset: 3px;
+}
+
+.sr,.skip:not(:focus) {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.skip:focus {
+  position: fixed;
+  z-index: 5;
+  top: 6px;
+  left: 6px;
+  background: white;
+  padding: 10px;
+}
+
+.wrap {
+  width: min(1130px,calc(100% - 80px));
+  margin-inline: auto;
+}
+
+header {
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+}
+
+.bar,nav,.brand,.switch {
+  display: flex;
+  align-items: center;
+}
+
+.bar {
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 65px;
+}
+
+.brand {
+  font-weight: 720;
+  font-size: 1.55rem;
+  letter-spacing: -.065em;
+  text-decoration: none;
+  gap: 9px;
+}
+
+.mark {
+  display: grid;
+  place-items: center;
+  inline-size: 31px;
+  block-size: 31px;
+  background: var(--ink);
+  border-radius: 7px;
+}
+
+.mark::after {
+  content: "";
+  display: block;
+  width: 14px;
+  height: 13px;
+  border: 3px solid #ede190;
+  border-top: 0;
+  transform: skewY(-11deg);
+  box-sizing: border-box;
+}
+
+nav {
+  gap: clamp(12px,2.9vw,38px);
+  font-weight: 590;
+  font-size: .86rem;
+}
+
+nav a,footer a {
+  text-decoration: none;
+}
+
+nav a:hover,footer a:hover {
+  text-decoration: underline;
+}
+
+.hero {
+  background: #282939;
+  color: #f9f7f0;
+}
+
+.hero-grid {
+  display: grid;
+  grid-template-columns: minmax(0,1.5fr) minmax(230px,.85fr);
+  align-items: center;
+  gap: clamp(26px,6vw,88px);
+  padding-block: clamp(34px,5vw,70px);
+}
+
+.eyebrow,.switch-caption,.label,.arch-type {
+  font-family: var(--mono);
+  font-size: .72rem;
+  font-weight: 620;
+  letter-spacing: .045em;
+}
+
+.eyebrow {
+  color: #e8dc8e;
+  margin-bottom: 12px;
+}
+
+h1 {
+  font-size: clamp(2.8rem,4.6vw,4.7rem);
+  font-weight: 575;
+  line-height: 1.04;
+  letter-spacing: -.064em;
+  text-wrap: balance;
+}
+
+.hero-lede {
+  margin-top: 16px;
+  color: #e3e0e7;
+  max-width: 58ch;
+  font-size: clamp(.98rem,1.35vw,1.1rem);
+}
+
+.signal {
+  padding: 3px 0 3px 24px;
+  border-left: 1px solid #676575;
+}
+
+.signal h2 {
+  font-size: 1.02rem;
+  color: #e9de98;
+  font-weight: 610;
+  letter-spacing: -.02em;
+  margin-bottom: 7px;
+}
+
+.signal p {
+  color: #f3f1ea;
+  font-size: .93rem;
+  max-width: 42ch;
+  line-height: 1.65;
+}
+
+.signal code {
+  padding: .08em .28em;
+  border-radius: 3px;
+  background: #40404f;
+  color: white;
+}
+
+code,pre {
+  font-family: var(--mono);
+  font-size: .9em;
+}
+
+.switcher {
+  padding: 24px 0 16px;
+}
+
+fieldset {
+  padding: 0;
+  border: 0;
+  min-width: 0;
+  margin: 0;
+}
+
+.switch-caption {
+  margin-bottom: 8px;
+  color: var(--muted);
+}
+
+.switch {
+  flex-wrap: wrap;
+  gap: 8px 22px;
+}
+
+.choices {
+  display: flex;
+  align-items: stretch;
+  gap: 3px;
+  background: #e8e7e0;
+  padding: 4px;
+  border-radius: 8px;
+}
+
+.choices label {
+  position: relative;
+  cursor: pointer;
+}
+
+.choices span {
+  display: block;
+  padding: 7px 14px;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  font-size: .87rem;
+  font-weight: 625;
+}
+
+.choices input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+}
+
+.choices input:checked+span {
+  background: #fffefa;
+  color: #2d293e;
+  border-color: #c6c4bc;
+  box-shadow: 0 1px 2px #29272b15;
+}
+
+.choices input:focus-visible+span {
+  outline: 3px solid #8d51d8;
+  outline-offset: 1px;
+}
+
+.switch-note,.intro,.history p,.architecture p,.metric>p:last-child {
+  color: var(--muted);
+}
+
+.switch-note {
+  font-size: .83rem;
+}
+
+.scenario {
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  background: var(--surface);
+  padding: clamp(19px,3vw,35px);
+}
+
+.scenario + .scenario {
+  margin-top: 15px;
+}
+
+.scenario[hidden] + .scenario {
+  margin-top: 0;
+}
+
+.decision {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px 38px;
+  padding-bottom: 20px;
+}
+
+.decision .label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: 5px;
+  color: var(--muted);
+}
+
+.decision .label::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.decision.block .label::before {
+  color: var(--red);
+}
+
+.decision.pass .label::before {
+  color: var(--green);
+}
+
+.decision.warning .label::before {
+  color: #996a21;
+}
+
+h2 {
+  font-size: clamp(1.8rem,3vw,2.8rem);
+  line-height: 1.12;
+  letter-spacing: -.055em;
+  font-weight: 630;
+}
+
+.decision-detail {
+  font-size: .87rem;
+  max-width: 43ch;
+  color: var(--muted);
+}
+
+.metrics {
+  display: grid;
+  grid-template-columns: repeat(3,minmax(0,1fr));
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  overflow: hidden;
+  background: #f7f6f1;
+}
+
+.metric {
+  padding: 15px clamp(12px,2vw,24px) 16px;
+  min-width: 0;
+}
+
+.metric + .metric {
+  border-left: 1px solid var(--line);
+}
+
+.metric.segment-focus {
+  background: #eeebf4;
+}
+
+.metric h4 {
+  font-size: .85rem;
+  font-weight: 620;
+}
+
+.number {
+  font-size: clamp(1.85rem,3.7vw,3.15rem);
+  line-height: 1.22;
+  letter-spacing: -.075em;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.metric>p:last-child {
+  font-size: .77rem;
+  margin-top: 2px;
+}
+
+.scenario section {
+  margin-top: 26px;
+}
+
+h3 {
+  font-size: clamp(1.3rem,2.1vw,1.7rem);
+  font-weight: 640;
+  letter-spacing: -.045em;
+  line-height: 1.22;
+}
+
+.intro {
+  font-size: .9rem;
+  margin: 6px 0 14px;
+  max-width: 83ch;
+}
+
+.table-scroll,.dag-scroll {
+  overflow: auto;
+  max-width: 100%;
+  overscroll-behavior-x: contain;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: .88rem;
+  font-variant-numeric: tabular-nums;
+}
+
+th,td {
+  text-align: left;
+  padding: 10px 13px;
+  border-bottom: 1px solid var(--line);
+}
+
+thead th {
+  white-space: nowrap;
+  background: #f2f2eb;
+  color: var(--muted);
+  font-size: .75rem;
+  font-weight: 630;
+}
+
+tbody th {
+  font-weight: 620;
+}
+
+td {
+  white-space: nowrap;
+}
+
+td small,.history small {
+  display: block;
+  color: var(--muted);
+  font-size: .76rem;
+}
+
+.change {
+  font-weight: 630;
+}
+
+.table-note {
+  margin-top: 9px;
+  color: var(--muted);
+  font-size: .78rem;
+}
+
+.state {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-size: .75rem;
+  font-weight: 640;
+}
+
+.state.pass {
+  color: #22503c;
+  background: #e4efe5;
+}
+
+.state.block {
+  color: #862d26;
+  background: #f8e4de;
+}
+
+.state.warning {
+  color: #745315;
+  background: #f6edcf;
+}
+
+.dag-scroll {
+  background: #f5f5ee;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 10px;
+}
+
+.dag {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 310px;
+}
+
+.node rect {
+  stroke-width: 1.4;
+}
+
+.node text {
+  font-family: var(--mono);
+  font-size: 10.2px;
+  fill: #222431;
+  font-weight: 650;
+}
+
+.node .sub {
+  font-family: inherit;
+  font-size: 10px;
+  font-weight: 500;
+  fill: #454957;
+}
+
+.node.source rect {
+  fill: #fffefa;
+  stroke: #b5b8ad;
+}
+
+.node.reused rect {
+  fill: #e0ede2;
+  stroke: #86a38d;
+}
+
+.node.built rect {
+  fill: #e9e4f2;
+  stroke: #a194b3;
+}
+
+details {
+  border-top: 1px solid var(--line);
+  margin-top: 9px;
+  padding-top: 5px;
+}
+
+summary {
+  cursor: pointer;
+  width: fit-content;
+  font-size: .9rem;
+  font-weight: 610;
+  padding: 6px 0;
+}
+
+pre {
+  overflow-x: auto;
+  max-height: 22rem;
+  margin: 6px 0 12px;
+  font-size: .78rem;
+  line-height: 1.6;
+  background: #f1f2eb;
+  color: var(--ink);
+  border-radius: 6px;
+  padding: 14px;
+}
+
+.sql-diff code {
+  font-size: 1em;
+}
+
+.sql-diff .plus {
+  color: #18442d;
+  background: #dceedd;
+}
+
+.sql-diff .minus {
+  color: #762e28;
+  background: #f8dfd8;
+}
+
+.node-list,.checks {
+  list-style: none;
+  padding: 0;
+  font-size: .82rem;
+}
+
+.node-list li,.checks li {
+  padding: 7px 0;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+
+.checks li {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 14px;
+}
+
+.checks p {
+  color: var(--muted);
+}
+
+.nested {
+  margin-left: 12px;
+}
+
+.architecture,.trace {
+  padding-block: 34px 0;
+  scroll-margin-top: 10px;
+}
+
+.architecture h2,.trace h2 {
+  font-size: clamp(1.6rem,2.8vw,2.25rem);
+}
+
+.flow {
+  display: grid;
+  grid-template-columns: repeat(4,minmax(0,1fr));
+  padding: 0;
+  gap: 22px;
+  list-style: none;
+  margin-top: 17px;
+}
+
+.flow li {
+  position: relative;
+  border-top: 2px solid #898596;
+  padding-top: 10px;
+}
+
+.flow li:not(:last-child)::after {
+  content: "→";
+  position: absolute;
+  right: -18px;
+  top: -13px;
+  color: #777382;
+  background: var(--paper);
+  font-size: 1rem;
+}
+
+.arch-type {
+  color: var(--violet);
+  font-size: .68rem;
+}
+
+.flow h3 {
+  font-size: 1.05rem;
+  margin: 4px 0;
+}
+
+.flow p {
+  font-size: .86rem;
+}
+
+.trace {
+  padding-bottom: 36px;
+}
+
+.history {
+  margin-top: 15px;
+  list-style: none;
+  padding: 0;
+}
+
+.history li {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  position: relative;
+  padding: 0 0 16px;
+}
+
+.history li:not(:last-child)::before {
+  content: "";
+  position: absolute;
+  left: 17px;
+  top: 32px;
+  bottom: 0;
+  width: 1px;
+  background: #bcb9c1;
+}
+
+.revision {
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #e6e2ee;
+  min-width: 35px;
+  height: 35px;
+  color: #51456b;
+  font-family: var(--mono);
+  font-size: .8rem;
+  font-weight: 650;
+}
+
+.denied .revision {
+  background: #f3e1dc;
+  color: var(--red);
+}
+
+.history li>div {
+  min-width: 0;
+}
+
+.history strong {
+  font-size: .92rem;
+}
+
+.history p {
+  font-size: .85rem;
+}
+
+.history small {
+  margin-top: 2px;
+  overflow-wrap: anywhere;
+}
+
+footer {
+  background: var(--surface);
+  border-top: 1px solid var(--line);
+  font-size: .81rem;
+  color: var(--muted);
+}
+
+.footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-block: 16px;
+}
+
+@media (max-width:850px) {
+  .wrap {
+    width: calc(100% - 44px);
+  }
+  .hero-grid {
+    gap: 24px;
+    grid-template-columns: 1.4fr 1fr;
+  }
+  .flow {
+    grid-template-columns: repeat(2,minmax(0,1fr));
+  }
+  .flow li:nth-child(2)::after {
+    content: "";
+  }
+}
+
+@media (max-width:650px) {
+  .wrap {
+    width: calc(100% - 28px);
+  }
+  .hero-grid {
+    grid-template-columns: 1fr;
+  }
+  .bar {
+    min-height: 55px;
+  }
+  nav {
+    font-size: .77rem;
+    gap: 10px;
+  }
+  .brand {
+    font-size: 1.3rem;
+    gap: 6px;
+  }
+  .mark {
+    width: 25px;
+    height: 25px;
+  }
+  .hero-grid {
+    padding-block: 28px;
+    gap: 18px;
+  }
+  .signal {
+    padding-left: 14px;
+  }
+  .signal p {
+    max-width: 55ch;
+  }
+  .decision {
+    display: block;
+  }
+  .decision-detail {
+    margin-top: 7px;
+  }
+  .metrics {
+    grid-template-columns: 1fr 1fr;
+  }
+  .metric:last-child {
+    grid-column: 1/-1;
+    border-top: 1px solid var(--line);
+    border-left: 0;
+  }
+  .metric {
+    padding: 11px 13px;
+  }
+  .metric .number {
+    font-size: 1.85rem;
+  }
+  .scenario {
+    padding: 17px 13px;
+  }
+  .switcher {
+    padding-top: 18px;
+  }
+  .flow {
+    gap: 16px;
+  }
+  .table-scroll td,.table-scroll th {
+    padding: 9px;
+  }
+  .flow li:not(:last-child)::after {
+    right: -14px;
+  }
+}
+
+@media (max-width:390px) {
+  nav {
+    gap: 7px;
+    font-size: .74rem;
+  }
+  .brand {
+    font-size: 1.17rem;
+  }
+  .mark {
+    width: 22px;
+    height: 22px;
+  }
+  .number {
+    white-space: nowrap;
+  }
+  .flow {
+    grid-template-columns: 1fr;
+  }
+  .flow li:not(:last-child)::after {
+    content: "";
+  }
+  .switch-note {
+    font-size: .79rem;
+  }
+}
+
+@media print {
+  .switcher,nav,footer a,.skip {
+    display: none;
+  }
+  .scenario[hidden] {
+    display: block!important;
+  }
+  .scenario {
+    break-before: page;
+  }
+  .wrap {
+    width: 100%;
+  }
+  .hero,.metrics {
+    print-color-adjust: exact;
+  }
+  .dag {
+    min-width: 0!important;
+  }
+}
+</style>
+</head>
+<body id="inicio">
+<a class="skip" href="#corridas">Ir a las corridas</a>
+<header><div class="wrap bar">
+  <a class="brand" href="#inicio"><span class="mark" aria-hidden="true"></span>Umbral</a>
+  <nav aria-label="Secciones"><a href="#corridas">Corridas</a><a href="#arquitectura">Arquitectura</a><a href="#historial">Historial</a></nav>
+</div></header>
+<main>
+  <div class="hero"><div class="wrap hero-grid">
+    <div><p class="eyebrow">Ingeniería de datos · Caso de portfolio</p>
+      <h1>El cambio que el total oculta</h1>
+      <p class="hero-lede">Una revisión de SQL busca excluir publicaciones automáticas de la métrica de activación. Umbral compara el resultado por plataforma antes de promover el cambio.</p>
+    </div>
+    <aside class="signal"><h2>Dos nombres para la misma acción</h2>
+      <p>Algunas versiones de Android enviaban <code>report_shared_v1</code> cuando alguien publicaba un informe. La propuesta inicial solo reconoce <code>report_published</code>.</p>
+    </aside>
+  </div></div>
+  <div class="wrap">
+    <div id="corridas" class="switcher">
+      <fieldset><legend class="switch-caption">Comparar con la base publicada</legend>
+        <div class="switch"><div class="choices">
+          <label><input type="radio" id="scenario-broken" name="scenario" value="broken" aria-controls="view-broken" checked><span>Cambio con falla</span></label>
+          <label><input type="radio" id="scenario-fixed" name="scenario" value="fixed" aria-controls="view-fixed"><span>Corrección</span></label>
+        </div><p class="switch-note">Dos corridas guardadas sobre los mismos datos sintéticos.</p></div>
+      </fieldset>
+    </div>
+    <noscript><p>Las dos corridas se muestran a continuación en el orden indicado.</p></noscript>
+    @@BROKEN@@
+    @@FIXED@@
+    <p id="change-status" class="sr" role="status"></p>
+    <section class="architecture" id="arquitectura"><h2>Arquitectura del motor</h2>
+      <ol class="flow" aria-label="Flujo desde los archivos SQL hasta el catálogo de publicación">
+        <li><span class="arch-type">Python + SQL</span><h3>Compilar el grafo</h3><p>El motor resuelve las referencias entre archivos SQL y ordena las dependencias antes de construir los modelos.</p></li>
+        <li><span class="arch-type">DuckDB</span><h3>Construir el snapshot</h3><p>Las huellas de las fuentes, el SQL y sus dependencias identifican qué tablas físicas se pueden reutilizar.</p></li>
+        <li><span class="arch-type">Comparación y reglas</span><h3>Evaluar el impacto</h3><p>El motor compara filas por clave, calcula tasas por plataforma y guarda las pruebas junto con el plan.</p></li>
+        <li><span class="arch-type">Catálogo transaccional</span><h3>Promover o revertir</h3><p>La promoción comprueba la revisión de base y los controles. El rollback registra otra revisión que apunta al snapshot anterior.</p></li>
+      </ol>
+    </section>
+    <section class="trace" id="historial"><h2>Historial de publicación</h2>
+      <p class="intro">Secuencia registrada durante la demostración, incluido el ensayo de reversión.</p>
+      @@HISTORY@@
+    </section>
+  </div>
+</main>
+<footer><div class="wrap footer"><span>Umbral · Datos sintéticos reproducibles</span><a href="#inicio">Volver arriba ↑</a></div></footer>
+<script type="application/json" id="incident-data">@@INCIDENT@@</script>
+<script>
+(() => {
+  const choices = Array.from(document.querySelectorAll('input[name="scenario"]'));
+  function select(choice, announce) {
+    for (const input of choices) document.getElementById('view-' + input.value).hidden = input !== choice;
+    if (announce) document.getElementById('change-status').textContent =
+      'Corrida seleccionada. ' + document.getElementById('title-' + choice.value).textContent + '.';
+  }
+  for (const input of choices) input.addEventListener('change', () => select(input, true));
+  select(choices.find(input => input.checked), false);
+})();
+</script>
+</body>
+</html>
